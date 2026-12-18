@@ -313,6 +313,8 @@ chips.addEventListener("click", e => {
   region = b.dataset.r;
   chips.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.r === region)));
   draw();
+  // Jump back to the top so the first stories of the chosen region are what you see.
+  window.scrollTo(0, 0);
 });
 document.getElementById("q").addEventListener("input", e => {
   clearTimeout(timer); timer = setTimeout(() => { search = e.target.value; draw(); }, 150);
