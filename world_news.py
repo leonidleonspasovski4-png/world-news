@@ -377,6 +377,15 @@ PAGE = """<!doctype html>
     .wrap { padding:0 16px; }
     .search { flex:1 1 100%; }
   }
+  .to-top { position:fixed; right:24px; bottom:24px; z-index:6; width:48px; height:48px; border-radius:50%;
+            display:flex; align-items:center; justify-content:center; border:1px solid var(--rule);
+            background:var(--surface); color:var(--ink); cursor:pointer; touch-action:manipulation;
+            box-shadow:0 4px 14px rgba(0,0,0,.18); opacity:0; visibility:hidden; transform:translateY(12px);
+            transition:opacity .2s, transform .2s, visibility .2s, background-color .2s; }
+  .to-top.show { opacity:1; visibility:visible; transform:none; }
+  .to-top:hover { background:var(--chip); }
+  .to-top svg { width:22px; height:22px; }
+  @media (max-width: 640px) { .to-top { right:16px; bottom:16px; } }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation:none !important; transition:none !important; }
   }
@@ -414,6 +423,10 @@ PAGE = """<!doctype html>
   <section class="grid" id="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></section>
 </main>
 
+<button class="to-top" id="toTop" type="button" aria-label="Back to top" title="Back to top">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+</button>
+
 <footer><div class="wrap">Headlines link to the original publishers. Updated every 10 minutes.</div></footer>
 
 <script>
@@ -433,6 +446,14 @@ themeBtn.addEventListener("click", () => {
 });
 deviceDark.addEventListener("change", showTheme);
 showTheme();
+
+// Back to top: appears after you scroll down; takes you to the top and puts keyboard focus on the filters.
+const toTop = document.getElementById("toTop");
+window.addEventListener("scroll", () => toTop.classList.toggle("show", window.scrollY > 600), { passive: true });
+toTop.addEventListener("click", () => {
+  window.scrollTo(0, 0);  // instant, like the region buttons (smooth scrolling sometimes didn't run)
+  document.querySelector('.chip[aria-pressed="true"]').focus({ preventScroll: true });
+});
 
 const REGIONS =["All","Global","Europe","North America","South America","Africa","Middle East","Asia","Oceania"];
 let news = [], region = "All", search = "", timer;
