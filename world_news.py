@@ -332,7 +332,27 @@ PAGE = """<!doctype html>
                   border-radius:10px; background:var(--surface); color:var(--ink); font:400 16px var(--sans); }
   .search input::placeholder { color:var(--ink-3); }
 
-  .status { font-size:14px; color:var(--ink-3); padding:16px 0 0; font-variant-numeric:tabular-nums; }
+  .toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 0 0; }
+  .status { font-size:14px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  .src-btn, .small-btn { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 16px; flex:none;
+            border:1px solid var(--edge); border-radius:8px; background:transparent; color:var(--ink);
+            font:500 15px var(--sans); white-space:nowrap; cursor:pointer; touch-action:manipulation;
+            transition:background-color 160ms var(--ease); }
+  .src-btn:hover, .src-btn[aria-expanded="true"], .small-btn:hover { background:var(--chip); }
+  .src-btn svg { width:16px; height:16px; color:var(--ink-3); transition:transform 160ms var(--ease); }
+  .src-btn[aria-expanded="true"] svg { transform:rotate(180deg); }
+  .src-btn .count { color:var(--accent); }
+  .small-btn { min-height:36px; padding:0 12px; font-size:14px; }
+  .src-panel { margin-top:12px; padding:20px; border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
+  .src-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 16px;
+              margin-bottom:16px; font-size:14px; color:var(--ink-3); }
+  .src-actions { display:flex; gap:8px; }
+  .src-groups { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:20px 32px; }
+  .src-group { border:0; margin:0; padding:0; min-width:0; }
+  .src-group legend { padding:0; margin-bottom:4px; font-size:14px; font-weight:600; color:var(--ink); }
+  .src { display:flex; align-items:center; gap:12px; min-height:40px; font-size:15px; cursor:pointer; }
+  .src input { width:18px; height:18px; margin:0; flex:none; accent-color:var(--accent); cursor:pointer; }
+  .src .n { margin-left:auto; font-size:14px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
 
   /* Lead story */
   .lead { display:grid; grid-template-columns:1.4fr 1fr; gap:32px; padding:24px 0 32px;
@@ -365,6 +385,8 @@ PAGE = """<!doctype html>
   footer { border-top:1px solid var(--ink); padding:24px 0 40px; font-size:14px; color:var(--ink-2); }
 
   @media (max-width: 640px) {
+    .src { min-height:44px; }
+    .src-panel { padding:16px; }
     .bar { position:static; }
     html { scroll-padding-top:0; }
     .live { display:none; }
@@ -418,7 +440,17 @@ PAGE = """<!doctype html>
 </div></nav>
 
 <main class="wrap">
-  <div class="status" id="status" aria-live="polite">Loading the latest headlines</div>
+  <div class="toolbar">
+    <div class="status" id="status" aria-live="polite">Loading the latest headlines</div>
+    <button class="src-btn" id="srcBtn" type="button" aria-expanded="false" aria-controls="srcPanel">Sources<span class="count" id="srcCount"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+  </div>
+  <div class="src-panel" id="srcPanel" hidden>
+    <div class="src-head"><span>Untick a newsroom to hide its stories. Your choice is saved on this device.</span>
+      <span class="src-actions"><button class="small-btn" id="srcAll" type="button">Show all</button><button class="small-btn" id="srcNone" type="button">Hide all</button></span></div>
+    <div class="src-groups" id="srcList"></div>
+  </div>
   <section id="lead"></section>
   <section class="grid" id="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></section>
 </main>
@@ -453,6 +485,40 @@ window.addEventListener("scroll", () => toTop.classList.toggle("show", window.sc
 toTop.addEventListener("click", () => {
   window.scrollTo(0, 0);  // instant, like the region buttons (smooth scrolling sometimes didn't run)
   document.querySelector('.chip[aria-pressed="true"]').focus({ preventScroll: true });
+});
+
+// Source filter: people can hide newsrooms they don't want. The hidden list is saved in this browser.
+let hidden = new Set();
+try { hidden = new Set(JSON.parse(localStorage.getItem("hiddenSources") || "[]")); } catch (e) {}
+const srcBtn = document.getElementById("srcBtn"), srcPanel = document.getElementById("srcPanel"), srcList = document.getElementById("srcList");
+function saveHidden() { try { localStorage.setItem("hiddenSources", JSON.stringify([...hidden])); } catch (e) {} }
+function drawSources() {
+  const groups = {};
+  news.forEach(a => { const g = groups[a.region] = groups[a.region] || {}; g[a.source] = (g[a.source] || 0) + 1; });
+  srcList.innerHTML = REGIONS.filter(r => groups[r]).map(r =>
+    '<fieldset class="src-group"><legend>' + r + '</legend>' + Object.keys(groups[r]).sort().map(s =>
+      '<label class="src"><input type="checkbox" value="' + esc(s) + '"' + (hidden.has(s) ? "" : " checked") + '>' +
+      '<span>' + esc(s) + '</span><span class="n">' + groups[r][s] + '</span></label>').join("") + '</fieldset>').join("");
+  showCount();
+}
+function showCount() {
+  srcList.querySelectorAll("input").forEach(c => { c.checked = !hidden.has(c.value); });
+  const off = [...new Set(news.map(a => a.source))].filter(s => hidden.has(s)).length;
+  document.getElementById("srcCount").textContent = off ? " · " + off + " hidden" : "";
+}
+function openSources(open) {
+  srcPanel.hidden = !open;
+  srcBtn.setAttribute("aria-expanded", String(open));
+}
+srcBtn.addEventListener("click", () => openSources(srcPanel.hidden));
+srcPanel.addEventListener("keydown", e => { if (e.key === "Escape") { openSources(false); srcBtn.focus(); } });
+srcList.addEventListener("change", e => {
+  if (e.target.checked) hidden.delete(e.target.value); else hidden.add(e.target.value);
+  saveHidden(); showCount(); draw();
+});
+document.getElementById("srcAll").addEventListener("click", () => { hidden.clear(); saveHidden(); showCount(); draw(); });
+document.getElementById("srcNone").addEventListener("click", () => {
+  news.forEach(a => hidden.add(a.source)); saveHidden(); showCount(); draw();
 });
 
 const REGIONS =["All","Global","Europe","North America","South America","Africa","Middle East","Asia","Oceania"];
@@ -498,7 +564,7 @@ document.getElementById("q").addEventListener("input", e => {
 
 function draw() {
   const words = search.trim().toLowerCase();
-  const shown = news.filter(a => (region === "All" || a.region === region) &&
+  const shown = news.filter(a => !hidden.has(a.source) && (region === "All" || a.region === region) &&
     (!words || (a.title + " " + a.summary + " " + a.source).toLowerCase().includes(words)));
   // The big top story needs a sharp picture, so skip sites known to send small ones.
   const leadIdx = shown.findIndex(a => a.image && !/mercopress|japantimes|guim/.test(a.image));
@@ -513,11 +579,11 @@ function draw() {
   document.getElementById("list").innerHTML = rest.length ? rest.map((a, i) =>
     '<article class="story fade" style="animation-delay:' + Math.min(i, 6) * 40 + 'ms"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">' +
     pic(a) + kicker(a) + '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a></article>').join("")
-    : (lead ? "" : '<div class="empty">No stories match. Try another region or search word.</div>');
+    : (lead ? "" : '<div class="empty">No stories match. Try another region, a different search word, or show more sources.</div>');
 
-  const sources = new Set(news.map(a => a.source)).size;
+  const all = [...new Set(news.map(a => a.source))], on = all.filter(s => !hidden.has(s)).length;
   document.getElementById("status").textContent =
-    shown.length + " of " + news.length + " stories · " + sources + " sources · updated " +
+    shown.length + " of " + news.length + " stories · " + (on < all.length ? on + " of " : "") + all.length + " sources · updated " +
     new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
 }
 
@@ -525,6 +591,7 @@ async function load() {
   try {
     const res = await fetch("/api/news");
     news = await res.json();
+    drawSources();
     draw();
   } catch (e) {
     document.getElementById("status").textContent = "Could not load the news. It will try again in a moment.";
