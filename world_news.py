@@ -168,7 +168,9 @@ def read_items(root, name, region, kind="site"):
         link = child_text(item, "link").strip()
         if not title or not link.startswith("http"):
             continue
-        summary = clean(child_text(item, "description", "summary"))[:280]
+        if SPONSORED.search(link):  # skip paid ads dressed up as news
+            continue
+        summary = short(clean(child_text(item, "description", "summary")))
         image = find_image(item)
         if kind == "google":  # Google adds " - Site Name" to titles and repeats the title as the summary
             title = title.rsplit(" - ", 1)[0]
@@ -191,6 +193,18 @@ def read_items(root, name, region, kind="site"):
             "region": region,
         })
     return articles
+
+
+SPONSORED = re.compile(r"/(promoted|sponsored|partner-content|advertorial)s?/", re.I)
+LEFTOVER = re.compile(r"\s*(The post .{0,300}? appeared first on .{0,80}?\.?\s*$|Continue reading\W*$|Read more\W*$)", re.I)
+
+
+def short(text, limit=280):
+    """Cut long summaries at a whole word and add "…", instead of stopping mid-word."""
+    text = LEFTOVER.sub("", text)  # remove "The post … appeared first on …" and "Read more" leftovers
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",.;:-") + "…"
 
 
 def same_story(title):
@@ -257,13 +271,13 @@ PAGE = """<!doctype html>
 <title>World News: headlines from every continent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --paper:#faf8f3; --surface:#ffffff; --ink:#111111; --ink-2:#4a4a4a; --rule:#dedad0;
-    --accent:#c8102e; --accent-ink:#ffffff; --chip:#f0ede4;
-    --serif:"Fraunces", Georgia, "Times New Roman", serif;
-    --sans:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --accent:#dc2626; --accent-ink:#ffffff; --chip:#f0ede4;
+    --serif:"Newsreader", Georgia, "Times New Roman", serif;
+    --sans:"Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   /* Dark colors: used when the toggle says dark, or when the device prefers dark and no choice was made. */
   :root[data-theme="dark"] { --paper:#131312; --surface:#1b1b1a; --ink:#ece9e2; --ink-2:#a8a59d; --rule:#2e2d2a;
@@ -282,7 +296,7 @@ PAGE = """<!doctype html>
   .is-dark .theme .moon { display:none; }
   .right { display:inline-flex; align-items:center; gap:16px; }
   * { box-sizing:border-box; }
-  html { -webkit-text-size-adjust:100%; }
+  html { -webkit-text-size-adjust:100%; scroll-padding-top:96px; }
   body { margin:0; min-height:100dvh; background:var(--paper); color:var(--ink);
          font:400 16px/1.55 var(--sans); }
   a { color:inherit; text-decoration:none; }
@@ -292,12 +306,12 @@ PAGE = """<!doctype html>
   /* Masthead */
   .masthead { border-bottom:1px solid var(--ink); }
   .dateline { display:flex; justify-content:space-between; gap:16px; padding:12px 0;
-              font-size:13px; font-weight:500; color:var(--ink-2); border-bottom:1px solid var(--rule); }
+              font-size:14px; font-weight:500; color:var(--ink-2); border-bottom:1px solid var(--rule); }
   .live { display:inline-flex; align-items:center; gap:8px; }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
   h1 { font-family:var(--serif); font-weight:800; font-size:clamp(44px, 8vw, 96px); line-height:1;
        letter-spacing:-0.02em; text-align:center; margin:24px 0 8px; }
-  .tagline { text-align:center; margin:0 0 20px; color:var(--ink-2); font-size:15px; }
+  .tagline { text-align:center; margin:0 0 20px; color:var(--ink-2); font-size:16px; }
 
   /* Sticky filter bar */
   .bar { position:sticky; top:0; z-index:5; background:var(--paper);
@@ -314,16 +328,16 @@ PAGE = """<!doctype html>
   .search svg { position:absolute; left:14px; top:50%; transform:translateY(-50%); width:18px; height:18px;
                 color:var(--ink-2); pointer-events:none; }
   .search input { width:100%; min-height:44px; padding:0 14px 0 42px; border:1px solid var(--rule);
-                  border-radius:999px; background:var(--surface); color:var(--ink); font:400 15px var(--sans); }
+                  border-radius:999px; background:var(--surface); color:var(--ink); font:400 16px var(--sans); }
   .search input::placeholder { color:var(--ink-2); }
 
-  .status { font-size:13px; color:var(--ink-2); padding:16px 0 0; }
+  .status { font-size:14px; color:var(--ink-2); padding:16px 0 0; }
 
   /* Lead story */
   .lead { display:grid; grid-template-columns:1.4fr 1fr; gap:32px; padding:24px 0 32px;
           border-bottom:1px solid var(--ink); }
   .lead .pic { aspect-ratio:16/10; }
-  .lead h2 { font-size:clamp(28px, 3.4vw, 44px); line-height:1.1; margin:12px 0 16px; }
+  .lead h2 { font-size:clamp(32px, 3.6vw, 48px); line-height:1.08; margin:12px 0 16px; letter-spacing:-0.015em; text-wrap:balance; }
   .lead p { font-size:18px; color:var(--ink-2); max-width:60ch; }
 
   /* Grid */
@@ -337,9 +351,9 @@ PAGE = """<!doctype html>
   .kicker { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2); }
   .kicker b { color:var(--accent); font-weight:600; }
   h2, h3 { font-family:var(--serif); font-weight:600; color:var(--ink); }
-  h3 { font-size:22px; line-height:1.2; margin:8px 0 8px; }
+  h3 { font-size:24px; line-height:1.2; margin:8px 0 8px; letter-spacing:-0.01em; text-wrap:balance; }
   a:hover h2, a:hover h3 { text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px; }
-  .story p { margin:0; color:var(--ink-2); font-size:15px;
+  .story p { margin:0; color:var(--ink-2); font-size:16px; line-height:1.5;
              display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 
   .empty { grid-column:1/-1; text-align:center; color:var(--ink-2); padding:64px 0; }
@@ -349,8 +363,15 @@ PAGE = """<!doctype html>
   .fade { animation:in .4s ease both; }
   @keyframes in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 
-  footer { border-top:1px solid var(--ink); padding:24px 0 40px; font-size:13px; color:var(--ink-2); }
+  footer { border-top:1px solid var(--ink); padding:24px 0 40px; font-size:14px; color:var(--ink-2); }
 
+  @media (max-width: 640px) {
+    .bar { position:static; }
+    html { scroll-padding-top:0; }
+    .live { display:none; }
+    .chip { padding:0 14px; }
+    h3 { font-size:22px; }
+  }
   @media (max-width: 860px) {
     .lead { grid-template-columns:1fr; gap:16px; }
     .wrap { padding:0 16px; }
