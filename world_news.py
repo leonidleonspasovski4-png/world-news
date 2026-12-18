@@ -194,6 +194,12 @@ drawBar(); load(); setInterval(load, 10 * 60 * 1000);
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_HEAD(self):
+        # Hosting sites send HEAD requests to check the site is alive.
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+
     def do_GET(self):
         if self.path == "/api/news":
             body = json.dumps(get_news()).encode()
