@@ -36,6 +36,15 @@ FEEDS = [
     ("ABC Australia", "Oceania", "https://www.abc.net.au/news/feed/2942460/rss.xml"),
     ("RNZ", "Oceania", "https://www.rnz.co.nz/rss/world.xml"),
     ("Times of Israel", "Middle East", "https://www.timesofisrael.com/feed/"),
+    ("Dawn (Pakistan)", "Asia", "https://www.dawn.com/feeds/home"),
+    ("The Hindu (India)", "Asia", "https://www.thehindu.com/news/international/feeder/default.rss"),
+    ("Straits Times (Singapore)", "Asia", "https://www.straitstimes.com/news/world/rss.xml"),
+    ("Korea Herald", "Asia", "https://www.koreaherald.com/rss/newsAll"),
+    ("Bangkok Post (Thailand)", "Asia", "https://www.bangkokpost.com/rss/data/world.xml"),
+    ("Daily Maverick (South Africa)", "Africa", "https://www.dailymaverick.co.za/dmrss/"),
+    ("Premium Times (Nigeria)", "Africa", "https://www.premiumtimesng.com/feed"),
+    ("Mexico News Daily", "North America", "https://mexiconewsdaily.com/feed/"),
+    ("The National (UAE)", "Middle East", "https://www.thenationalnews.com/arc/outboundfeeds/rss/?outputType=xml"),
 ]
 
 CACHE_SECONDS = 600  # refresh news every 10 minutes
@@ -150,7 +159,7 @@ def fetch_feed(feed):
 def get_news():
     if time.time() - cache["time"] > CACHE_SECONDS or not cache["articles"]:
         print("Loading news from", len(FEEDS), "sources...")
-        with ThreadPoolExecutor(max_workers=10) as pool:
+        with ThreadPoolExecutor(max_workers=16) as pool:
             results = pool.map(fetch_feed, FEEDS)
         articles = [a for feed_articles in results for a in feed_articles]
         articles.sort(key=lambda a: a["time"], reverse=True)
