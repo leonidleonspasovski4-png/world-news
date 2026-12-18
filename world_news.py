@@ -271,24 +271,25 @@ PAGE = """<!doctype html>
 <title>World News: headlines from every continent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --paper:#faf8f3; --surface:#ffffff; --ink:#111111; --ink-2:#4a4a4a; --rule:#dedad0;
-    --accent:#dc2626; --accent-ink:#ffffff; --chip:#f0ede4;
+    --accent:#dc2626; --accent-ink:#ffffff; --chip:#f0ede4; --ink-3:#736b5f; --edge:#8f897d;
+    --ease:cubic-bezier(0.22, 1, 0.36, 1);
     --serif:"Newsreader", Georgia, "Times New Roman", serif;
-    --sans:"Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --sans:"Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   /* Dark colors: used when the toggle says dark, or when the device prefers dark and no choice was made. */
   :root[data-theme="dark"] { --paper:#131312; --surface:#1b1b1a; --ink:#ece9e2; --ink-2:#a8a59d; --rule:#2e2d2a;
-          --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; color-scheme:dark; }
+          --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; --ink-3:#8f897f; --edge:#6b6760; color-scheme:dark; }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) { --paper:#131312; --surface:#1b1b1a; --ink:#ece9e2; --ink-2:#a8a59d; --rule:#2e2d2a;
-            --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; color-scheme:dark; }
+            --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; --ink-3:#8f897f; --edge:#6b6760; color-scheme:dark; }
   }
-  .theme { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; margin:-12px -10px -12px 0;
-           border:0; border-radius:50%; background:transparent; color:var(--ink); cursor:pointer; touch-action:manipulation;
-           transition:background-color .2s; }
+  .theme { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; margin:-12px -12px -12px 0;
+           border:0; border-radius:8px; background:transparent; color:var(--ink); cursor:pointer; touch-action:manipulation;
+           transition:background-color 160ms var(--ease); }
   .theme:hover { background:var(--chip); }
   .theme svg { width:20px; height:20px; }
   .theme .sun { display:none; }
@@ -300,7 +301,7 @@ PAGE = """<!doctype html>
   body { margin:0; min-height:100dvh; background:var(--paper); color:var(--ink);
          font:400 16px/1.55 var(--sans); }
   a { color:inherit; text-decoration:none; }
-  :focus-visible { outline:3px solid var(--accent); outline-offset:3px; border-radius:2px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .wrap { max-width:1240px; margin:0 auto; padding:0 24px; }
 
   /* Masthead */
@@ -309,8 +310,8 @@ PAGE = """<!doctype html>
               font-size:14px; font-weight:500; color:var(--ink-2); border-bottom:1px solid var(--rule); }
   .live { display:inline-flex; align-items:center; gap:8px; }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
-  h1 { font-family:var(--serif); font-weight:800; font-size:clamp(44px, 8vw, 96px); line-height:1;
-       letter-spacing:-0.02em; text-align:center; margin:24px 0 8px; }
+  h1 { font-family:var(--serif); font-weight:600; font-size:clamp(44px, 8vw, 96px); line-height:1;
+       letter-spacing:-0.03em; text-align:center; margin:24px 0 8px; }
   .tagline { text-align:center; margin:0 0 20px; color:var(--ink-2); font-size:16px; }
 
   /* Sticky filter bar */
@@ -318,20 +319,20 @@ PAGE = """<!doctype html>
          border-bottom:1px solid var(--rule); }
   .bar .wrap { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-top:12px; padding-bottom:12px; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; flex:1 1 auto; }
-  .chip { min-height:44px; padding:0 16px; border:1px solid var(--rule); background:var(--chip); color:var(--ink);
-          font:500 14px var(--sans); border-radius:999px; cursor:pointer; touch-action:manipulation;
-          transition:background-color .2s, color .2s, border-color .2s; }
-  .chip:hover { border-color:var(--ink); }
+  .chip { min-height:44px; padding:0 16px; border:1px solid var(--edge); background:transparent; color:var(--ink);
+          font:500 15px var(--sans); border-radius:8px; cursor:pointer; touch-action:manipulation;
+          transition:background-color 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease); }
+  .chip:hover { background:var(--chip); }
   .chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
   .search { position:relative; flex:0 1 300px; min-width:220px; }
   .search label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
-  .search svg { position:absolute; left:14px; top:50%; transform:translateY(-50%); width:18px; height:18px;
+  .search svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); width:18px; height:18px;
                 color:var(--ink-2); pointer-events:none; }
-  .search input { width:100%; min-height:44px; padding:0 14px 0 42px; border:1px solid var(--rule);
-                  border-radius:999px; background:var(--surface); color:var(--ink); font:400 16px var(--sans); }
-  .search input::placeholder { color:var(--ink-2); }
+  .search input { width:100%; min-height:44px; padding:0 16px 0 40px; border:1px solid var(--edge);
+                  border-radius:10px; background:var(--surface); color:var(--ink); font:400 16px var(--sans); }
+  .search input::placeholder { color:var(--ink-3); }
 
-  .status { font-size:14px; color:var(--ink-2); padding:16px 0 0; }
+  .status { font-size:14px; color:var(--ink-3); padding:16px 0 0; font-variant-numeric:tabular-nums; }
 
   /* Lead story */
   .lead { display:grid; grid-template-columns:1.4fr 1fr; gap:32px; padding:24px 0 32px;
@@ -345,22 +346,20 @@ PAGE = """<!doctype html>
           gap:0 32px; padding:8px 0 64px; }
   .story { padding:24px 0; border-bottom:1px solid var(--rule); }
   .story a, .lead a { display:block; cursor:pointer; }
-  .pic { width:100%; aspect-ratio:16/9; overflow:hidden; background:var(--chip); margin-bottom:14px; }
-  .pic img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .35s ease; }
-  a:hover .pic img { transform:scale(1.03); }
-  .kicker { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2); }
-  .kicker b { color:var(--accent); font-weight:600; }
-  h2, h3 { font-family:var(--serif); font-weight:600; color:var(--ink); }
-  h3 { font-size:24px; line-height:1.2; margin:8px 0 8px; letter-spacing:-0.01em; text-wrap:balance; }
+  .pic { width:100%; aspect-ratio:16/9; overflow:hidden; background:var(--chip); margin-bottom:16px; }
+  .pic img { width:100%; height:100%; object-fit:cover; display:block; }
+  .kicker { font-size:14px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  .kicker b { color:var(--ink); font-weight:600; }
+  .kicker .dot { display:inline-block; width:6px; height:6px; margin:0 8px 2px 0; vertical-align:middle; }
+  h2, h3 { font-family:var(--serif); font-weight:500; color:var(--ink); }
+  h3 { font-size:24px; line-height:1.2; margin:8px 0; text-wrap:balance; }
   a:hover h2, a:hover h3 { text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px; }
   .story p { margin:0; color:var(--ink-2); font-size:16px; line-height:1.5;
              display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 
   .empty { grid-column:1/-1; text-align:center; color:var(--ink-2); padding:64px 0; }
-  .skel { height:220px; margin:24px 0; background:linear-gradient(90deg, var(--chip), var(--surface), var(--chip));
-          background-size:200% 100%; animation:sh 1.4s infinite linear; }
-  @keyframes sh { to { background-position:-200% 0; } }
-  .fade { animation:in .4s ease both; }
+  .skel { height:220px; margin:24px 0; background:var(--chip); }
+  .fade { animation:in 400ms var(--ease) both; }
   @keyframes in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 
   footer { border-top:1px solid var(--ink); padding:24px 0 40px; font-size:14px; color:var(--ink-2); }
@@ -377,11 +376,12 @@ PAGE = """<!doctype html>
     .wrap { padding:0 16px; }
     .search { flex:1 1 100%; }
   }
-  .to-top { position:fixed; right:24px; bottom:24px; z-index:6; width:48px; height:48px; border-radius:50%;
-            display:flex; align-items:center; justify-content:center; border:1px solid var(--rule);
+  .to-top { position:fixed; right:24px; bottom:24px; z-index:6; width:48px; height:48px; border-radius:12px;
+            display:flex; align-items:center; justify-content:center; border:1px solid var(--edge);
             background:var(--surface); color:var(--ink); cursor:pointer; touch-action:manipulation;
-            box-shadow:0 4px 14px rgba(0,0,0,.18); opacity:0; visibility:hidden; transform:translateY(12px);
-            transition:opacity .2s, transform .2s, visibility .2s, background-color .2s; }
+            box-shadow:0 8px 24px rgba(0,0,0,.08); opacity:0; visibility:hidden; transform:translateY(8px);
+            transition:opacity 180ms var(--ease), transform 180ms var(--ease), visibility 180ms, background-color 160ms var(--ease); }
+  .is-dark .to-top { box-shadow:none; }
   .to-top.show { opacity:1; visibility:visible; transform:none; }
   .to-top:hover { background:var(--chip); }
   .to-top svg { width:22px; height:22px; }
@@ -405,7 +405,7 @@ PAGE = """<!doctype html>
     </button>
   </span></div>
   <h1>World News</h1>
-  <p class="tagline">The latest headlines from nearly 30 newsrooms around the world, in one place.</p>
+  <p class="tagline">The latest headlines from nearly 30 newsrooms around the world, in one place</p>
 </div></header>
 
 <nav class="bar" aria-label="Filter stories"><div class="wrap">
@@ -413,7 +413,7 @@ PAGE = """<!doctype html>
   <div class="search">
     <label for="q">Search news</label>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input id="q" type="search" placeholder="Search headlines, places, sources" autocomplete="off">
+    <input id="q" type="search" placeholder="Search stories" autocomplete="off">
   </div>
 </div></nav>
 
@@ -473,7 +473,9 @@ function pic(a, minWidth) {
     ' onload="if (this.naturalWidth < ' + (minWidth || 300) + ') this.parentNode.remove()" onerror="this.parentNode.remove()"></div>';
 }
 function kicker(a) {
-  return '<div class="kicker"><b>' + esc(a.source) + '</b> · ' + esc(a.region) + ' · ' + ago(a.time) + '</div>';
+  const fresh = a.time && Date.now()/1000 - a.time < 3600;  // the red live dot marks stories from the last hour
+  return '<div class="kicker">' + (fresh ? '<span class="dot" aria-hidden="true"></span>' : '') +
+    '<b>' + esc(a.source) + '</b> · ' + esc(a.region) + ' · ' + ago(a.time) + '</div>';
 }
 
 document.getElementById("today").textContent =
@@ -509,7 +511,7 @@ function draw() {
     '<p>' + esc(lead.summary) + '</p></div></article>' : "";
 
   document.getElementById("list").innerHTML = rest.length ? rest.map((a, i) =>
-    '<article class="story fade" style="animation-delay:' + Math.min(i, 12) * 35 + 'ms"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">' +
+    '<article class="story fade" style="animation-delay:' + Math.min(i, 6) * 40 + 'ms"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">' +
     pic(a) + kicker(a) + '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a></article>').join("")
     : (lead ? "" : '<div class="empty">No stories match. Try another region or search word.</div>');
 
