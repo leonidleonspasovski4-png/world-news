@@ -265,10 +265,22 @@ PAGE = """<!doctype html>
     --serif:"Fraunces", Georgia, "Times New Roman", serif;
     --sans:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   }
+  /* Dark colors: used when the toggle says dark, or when the device prefers dark and no choice was made. */
+  :root[data-theme="dark"] { --paper:#131312; --surface:#1b1b1a; --ink:#ece9e2; --ink-2:#a8a59d; --rule:#2e2d2a;
+          --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; color-scheme:dark; }
   @media (prefers-color-scheme: dark) {
-    :root { --paper:#131312; --surface:#1b1b1a; --ink:#ece9e2; --ink-2:#a8a59d; --rule:#2e2d2a;
-            --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; }
+    :root:not([data-theme="light"]) { --paper:#131312; --surface:#1b1b1a; --ink:#ece9e2; --ink-2:#a8a59d; --rule:#2e2d2a;
+            --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; color-scheme:dark; }
   }
+  .theme { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; margin:-12px -10px -12px 0;
+           border:0; border-radius:50%; background:transparent; color:var(--ink); cursor:pointer; touch-action:manipulation;
+           transition:background-color .2s; }
+  .theme:hover { background:var(--chip); }
+  .theme svg { width:20px; height:20px; }
+  .theme .sun { display:none; }
+  .is-dark .theme .sun { display:block; }
+  .is-dark .theme .moon { display:none; }
+  .right { display:inline-flex; align-items:center; gap:16px; }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; }
   body { margin:0; min-height:100dvh; background:var(--paper); color:var(--ink);
@@ -347,10 +359,21 @@ PAGE = """<!doctype html>
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation:none !important; transition:none !important; }
   }
-</style></head>
+</style>
+<script>
+  // Use the light/dark choice saved last time (before the page draws, so it doesn't flash).
+  try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
 <body>
 <header class="masthead"><div class="wrap">
-  <div class="dateline"><span id="today"></span><span class="live"><span class="dot" aria-hidden="true"></span>Live from every continent</span></div>
+  <div class="dateline"><span id="today"></span><span class="right">
+    <span class="live"><span class="dot" aria-hidden="true"></span>Live from every continent</span>
+    <button class="theme" id="theme" type="button" aria-label="Switch to dark mode">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </span></div>
   <h1>World News</h1>
   <p class="tagline">The latest headlines from nearly 30 newsrooms around the world, in one place.</p>
 </div></header>
@@ -373,7 +396,24 @@ PAGE = """<!doctype html>
 <footer><div class="wrap">Headlines link to the original publishers. Updated every 10 minutes.</div></footer>
 
 <script>
-const REGIONS = ["All","Global","Europe","North America","South America","Africa","Middle East","Asia","Oceania"];
+// Light/dark toggle: remembers the choice; without one, follows the device setting.
+const root = document.documentElement, themeBtn = document.getElementById("theme");
+const deviceDark = window.matchMedia("(prefers-color-scheme: dark)");
+function showTheme() {
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : deviceDark.matches;
+  root.classList.toggle("is-dark", dark);
+  themeBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+  themeBtn.title = dark ? "Light mode" : "Dark mode";
+}
+themeBtn.addEventListener("click", () => {
+  root.dataset.theme = root.classList.contains("is-dark") ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+  showTheme();
+});
+deviceDark.addEventListener("change", showTheme);
+showTheme();
+
+const REGIONS =["All","Global","Europe","North America","South America","Africa","Middle East","Asia","Oceania"];
 let news = [], region = "All", search = "", timer;
 
 function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
