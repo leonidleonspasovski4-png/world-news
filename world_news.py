@@ -269,7 +269,7 @@ PAGE = """<!doctype html>
 <header class="masthead"><div class="wrap">
   <div class="dateline"><span id="today"></span><span class="live"><span class="dot" aria-hidden="true"></span>Live from every continent</span></div>
   <h1>World News</h1>
-  <p class="tagline">The latest headlines from 20 newsrooms around the world, in one place.</p>
+  <p class="tagline">The latest headlines from nearly 30 newsrooms around the world, in one place.</p>
 </div></header>
 
 <nav class="bar" aria-label="Filter stories"><div class="wrap">
