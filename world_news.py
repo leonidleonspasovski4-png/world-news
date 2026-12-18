@@ -125,14 +125,25 @@ def to_timestamp(date_text):
         return 0
 
 
+# Some news sites block requests that don't look like a normal web browser.
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+feed_status = {}  # source name -> "ok: N stories" or the error, shown at /api/status
+
+
 def fetch_feed(feed):
     name, region, url = feed
     try:
-        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 WorldNews/1.0"})
-        with urllib.request.urlopen(request, timeout=10) as response:
+        request = urllib.request.Request(url, headers=HEADERS)
+        with urllib.request.urlopen(request, timeout=15) as response:
             root = ET.fromstring(response.read())
     except Exception as error:
         print(f"  could not load {name}: {error}")
+        feed_status[name] = f"error: {error}"
         return []
 
     articles = []
@@ -153,6 +164,7 @@ def fetch_feed(feed):
             "region": region,
         })
     print(f"  {name}: {len(articles)} stories")
+    feed_status[name] = f"ok: {len(articles)} stories"
     return articles[:40]
 
 
@@ -379,6 +391,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/news":
             body = json.dumps(get_news()).encode()
+            content_type = "application/json"
+        elif self.path == "/api/status":  # which feeds loaded, and why the others failed
+            get_news()
+            body = json.dumps(dict(sorted(feed_status.items())), indent=1).encode()
             content_type = "application/json"
         else:
             body = PAGE.encode()
