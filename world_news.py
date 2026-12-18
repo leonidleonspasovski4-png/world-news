@@ -138,6 +138,10 @@ feed_status = {}  # source name -> "ok: N stories" or the error, shown at /api/s
 BACKUP = {
     "Premium Times (Nigeria)":
         "https://news.google.com/rss/search?q=site:premiumtimesng.com+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
+    "AllAfrica":
+        "https://news.google.com/rss/search?q=site:allafrica.com+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
+    "Times of Israel":
+        "https://news.google.com/rss/search?q=site:timesofisrael.com+when:2d&hl=en-IL&gl=IL&ceid=IL:en",
 }
 
 
