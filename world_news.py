@@ -36,6 +36,14 @@ FEEDS = [
     ("ABC Australia", "Oceania", "https://www.abc.net.au/news/feed/2942460/rss.xml"),
     ("RNZ", "Oceania", "https://www.rnz.co.nz/rss/world.xml"),
     ("Times of Israel", "Middle East", "https://www.timesofisrael.com/feed/"),
+    ("Dawn (Pakistan)", "Asia", "https://www.dawn.com/feeds/home"),
+    ("Straits Times (Singapore)", "Asia", "https://www.straitstimes.com/news/world/rss.xml"),
+    ("Korea Herald", "Asia", "http://www.koreaherald.com/rss/newsAll"),
+    ("Daily Maverick (South Africa)", "Africa", "https://www.dailymaverick.co.za/dmrss/"),
+    ("Premium Times (Nigeria)", "Africa", "https://www.premiumtimesng.com/feed"),
+    ("Daily Nation (Kenya)", "Africa", "https://nation.africa/kenya/rss.xml"),
+    ("Mexico News Daily", "North America", "https://mexiconewsdaily.com/feed/"),
+    ("Moscow Times", "Europe", "https://www.themoscowtimes.com/rss/news"),
 ]
 
 CACHE_SECONDS = 600  # refresh news every 10 minutes
