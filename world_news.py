@@ -134,17 +134,33 @@ HEADERS = {
 }
 feed_status = {}  # source name -> "ok: N stories" or the error, shown at /api/status
 
+# If a site blocks our server, get the same site's stories through Google News instead.
+BACKUP = {
+    "Premium Times (Nigeria)":
+        "https://news.google.com/rss/search?q=site:premiumtimesng.com+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
+}
+
+
+def load_xml(url):
+    request = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(request, timeout=15) as response:
+        return ET.fromstring(response.read())
+
 
 def fetch_feed(feed):
     name, region, url = feed
+    via_backup = False
     try:
-        request = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(request, timeout=15) as response:
-            root = ET.fromstring(response.read())
+        root = load_xml(url)
     except Exception as error:
-        print(f"  could not load {name}: {error}")
-        feed_status[name] = f"error: {error}"
-        return []
+        try:
+            if name not in BACKUP:
+                raise
+            root, via_backup = load_xml(BACKUP[name]), True
+        except Exception:
+            print(f"  could not load {name}: {error}")
+            feed_status[name] = f"error: {error}"
+            return []
 
     articles = []
     for item in root.iter():
@@ -154,17 +170,21 @@ def fetch_feed(feed):
         link = child_text(item, "link").strip()
         if not title or not link.startswith("http"):
             continue
+        summary = clean(child_text(item, "description", "summary"))[:280]
+        if via_backup:  # Google News adds " - Site Name" to titles and repeats the title as the summary
+            title = title.rsplit(" - ", 1)[0]
+            summary = ""
         articles.append({
             "title": title,
             "link": link,
-            "summary": clean(child_text(item, "description", "summary"))[:280],
+            "summary": summary,
             "time": to_timestamp(child_text(item, "pubDate", "published", "updated", "date")),
             "image": find_image(item),
             "source": name,
             "region": region,
         })
     print(f"  {name}: {len(articles)} stories")
-    feed_status[name] = f"ok: {len(articles)} stories"
+    feed_status[name] = f"ok: {len(articles)} stories" + (" (through Google News)" if via_backup else "")
     return articles[:40]
 
 
