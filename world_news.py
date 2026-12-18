@@ -8,6 +8,7 @@ import os
 import re
 import time
 import html
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
@@ -134,15 +135,21 @@ HEADERS = {
 }
 feed_status = {}  # source name -> "ok: N stories" or the error, shown at /api/status
 
-# If a site blocks our server, get the same site's stories through Google News instead.
+# If a site blocks our server, get the same site's stories from news search sites instead:
+# Bing News first (it has pictures and the real article links), then Google News for more stories.
 BACKUP = {
-    "Premium Times (Nigeria)":
-        "https://news.google.com/rss/search?q=site:premiumtimesng.com+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
-    "AllAfrica":
-        "https://news.google.com/rss/search?q=site:allafrica.com+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
-    "Times of Israel":
-        "https://news.google.com/rss/search?q=site:timesofisrael.com+when:2d&hl=en-IL&gl=IL&ceid=IL:en",
+    "Premium Times (Nigeria)": "premiumtimesng.com",
+    "AllAfrica": "allafrica.com",
+    "Times of Israel": "timesofisrael.com",
 }
+
+
+def bing_url(site):
+    return f"https://www.bing.com/news/search?q=site%3a{site}&format=rss&setlang=en&count=50"
+
+
+def google_url(site):
+    return f"https://news.google.com/rss/search?q=site:{site}+when:2d&hl=en-US&gl=US&ceid=US:en"
 
 
 def load_xml(url):
@@ -151,21 +158,8 @@ def load_xml(url):
         return ET.fromstring(response.read())
 
 
-def fetch_feed(feed):
-    name, region, url = feed
-    via_backup = False
-    try:
-        root = load_xml(url)
-    except Exception as error:
-        try:
-            if name not in BACKUP:
-                raise
-            root, via_backup = load_xml(BACKUP[name]), True
-        except Exception:
-            print(f"  could not load {name}: {error}")
-            feed_status[name] = f"error: {error}"
-            return []
-
+def read_items(root, name, region, kind="site"):
+    """Turn a feed into story dictionaries. kind is "site", "bing" or "google"."""
     articles = []
     for item in root.iter():
         if item.tag.split("}")[-1] not in ("item", "entry"):
@@ -175,20 +169,73 @@ def fetch_feed(feed):
         if not title or not link.startswith("http"):
             continue
         summary = clean(child_text(item, "description", "summary"))[:280]
-        if via_backup:  # Google News adds " - Site Name" to titles and repeats the title as the summary
+        image = find_image(item)
+        if kind == "google":  # Google adds " - Site Name" to titles and repeats the title as the summary
             title = title.rsplit(" - ", 1)[0]
             summary = ""
+        if kind == "bing":
+            # Bing links go through bing.com; the real article address is in the "url" part.
+            real = urllib.parse.parse_qs(urllib.parse.urlparse(link).query).get("url", [""])[0]
+            if real.startswith("http"):
+                link = real
+            picture = child_text(item, "Image").strip()
+            if picture.startswith("http://www.bing.com/th?"):
+                image = "https://" + picture[len("http://"):] + "&w=800&h=450&c=14"
         articles.append({
             "title": title,
             "link": link,
             "summary": summary,
             "time": to_timestamp(child_text(item, "pubDate", "published", "updated", "date")),
-            "image": find_image(item),
+            "image": image,
             "source": name,
             "region": region,
         })
+    return articles
+
+
+def same_story(title):
+    return re.sub(r"[^a-z0-9]", "", title.lower())[:60]
+
+
+def fetch_backup(name, region):
+    site = BACKUP[name]
+    articles, used = [], []
+    for kind, url in (("bing", bing_url(site)), ("google", google_url(site))):
+        try:
+            found = read_items(load_xml(url), name, region, kind)
+        except Exception as error:
+            print(f"  {name}: {kind} backup failed: {error}")
+            continue
+        seen = {same_story(a["title"]) for a in articles}
+        articles += [a for a in found if same_story(a["title"]) not in seen]
+        used.append("Bing News" if kind == "bing" else "Google News")
+    if not articles:
+        raise RuntimeError("backups failed too")
+    # Only 40 stories per source are shown, so keep every story that has a picture.
+    with_pics = [a for a in articles if a["image"]]
+    without = sorted((a for a in articles if not a["image"]), key=lambda a: a["time"], reverse=True)
+    articles = with_pics + without[:max(0, 40 - len(with_pics))]
+    articles.sort(key=lambda a: a["time"], reverse=True)
+    return articles, " and ".join(used)
+
+
+def fetch_feed(feed):
+    name, region, url = feed
+    via = ""
+    try:
+        articles = read_items(load_xml(url), name, region)
+    except Exception as error:
+        try:
+            if name not in BACKUP:
+                raise
+            articles, via = fetch_backup(name, region)
+        except Exception:
+            print(f"  could not load {name}: {error}")
+            feed_status[name] = f"error: {error}"
+            return []
+    pictures = sum(1 for a in articles if a["image"])
     print(f"  {name}: {len(articles)} stories")
-    feed_status[name] = f"ok: {len(articles)} stories" + (" (through Google News)" if via_backup else "")
+    feed_status[name] = f"ok: {len(articles)} stories, {pictures} with pictures" + (f" (through {via})" if via else "")
     return articles[:40]
 
 
