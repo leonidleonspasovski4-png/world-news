@@ -1,0 +1,6 @@
+# Only upload the news site files. Everything else in this folder stays private.
+*
+!.gitignore
+!world_news.py
+!requirements.txt
+!render.yaml

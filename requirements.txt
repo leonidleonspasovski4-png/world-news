@@ -1,0 +1,1 @@
+# World News uses only built-in Python, so nothing to install.
