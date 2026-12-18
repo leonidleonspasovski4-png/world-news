@@ -63,18 +63,45 @@ def child_text(item, *names):
 IMG_IN_TEXT = re.compile(r"""<img[^>]+src=["'](https://[^"']+)""", re.I)
 
 
+IMG_FILE = re.compile(r"\.(jpe?g|png|webp)(\?|$)", re.I)
+
+# Some sites send a small preview picture, but the same picture also exists in a bigger size.
+BIGGER = [
+    (re.compile(r"(ichef\.bbci\.co\.uk/(?:ace/standard|news))/\d+/"), r"\1/976/"),       # BBC: 240px -> 976px
+    (re.compile(r"(fotos\.perfil\.com/.+?/trim)/\d+/\d+/"), r"\1/1140/641/"),          # Buenos Aires Times
+]
+
+
+def bigger(url):
+    for pattern, replacement in BIGGER:
+        url = pattern.sub(replacement, url)
+    return url
+
+
 def find_image(item):
-    """Find a picture for a story: media tags, an enclosure, or an <img> in the text."""
+    """Find the biggest picture for a story: media tags, an enclosure, or an <img> in the text."""
+    best_url, best_size = "", 0
     for child in item.iter():
         tag = child.tag.split("}")[-1]
         url = child.get("url", "")
-        if tag in ("thumbnail", "content") and url.startswith("https://"):
-            if tag == "thumbnail" or child.get("medium") == "image" or child.get("type", "").startswith("image"):
-                return url
-        if tag == "enclosure" and child.get("type", "").startswith("image") and url.startswith("https://"):
-            return url
-    match = IMG_IN_TEXT.search(child_text(item, "description", "summary", "encoded"))
-    return match.group(1) if match else ""
+        if not url.startswith("https://") or tag not in ("thumbnail", "content", "enclosure"):
+            continue
+        is_image = (child.get("medium") == "image" or child.get("type", "").startswith("image")
+                    or tag == "thumbnail" or IMG_FILE.search(url))
+        if not is_image:
+            continue
+        try:
+            size = int(child.get("width") or 0)
+        except ValueError:
+            size = 0
+        if not size:  # no width given: full pictures usually beat thumbnails
+            size = 200 if tag == "thumbnail" else 800
+        if size > best_size:
+            best_url, best_size = url, size
+    if not best_url:
+        match = IMG_IN_TEXT.search(child_text(item, "description", "summary", "encoded"))
+        best_url = match.group(1) if match else ""
+    return bigger(best_url)
 
 
 def to_timestamp(date_text):
@@ -265,9 +292,11 @@ function ago(t) {
   if (m < 1440) return Math.round(m/60) + " h ago";
   return Math.round(m/1440) + " d ago";
 }
-function pic(a) {
+function pic(a, minWidth) {
   if (!a.image || a.image.indexOf("https://") !== 0) return "";
-  return '<div class="pic"><img src="' + esc(a.image) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>';
+  // Hide pictures that fail to load or are too small to look sharp.
+  return '<div class="pic"><img src="' + esc(a.image) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"' +
+    ' onload="if (this.naturalWidth < ' + (minWidth || 300) + ') this.parentNode.remove()" onerror="this.parentNode.remove()"></div>';
 }
 function kicker(a) {
   return '<div class="kicker"><b>' + esc(a.source) + '</b> · ' + esc(a.region) + ' · ' + ago(a.time) + '</div>';
@@ -293,12 +322,13 @@ function draw() {
   const words = search.trim().toLowerCase();
   const shown = news.filter(a => (region === "All" || a.region === region) &&
     (!words || (a.title + " " + a.summary + " " + a.source).toLowerCase().includes(words)));
-  const leadIdx = shown.findIndex(a => a.image);
+  // The big top story needs a sharp picture, so skip sites known to send small ones.
+  const leadIdx = shown.findIndex(a => a.image && !/mercopress|japantimes|guim/.test(a.image));
   const lead = leadIdx >= 0 ? shown[leadIdx] : null;
   const rest = shown.filter((a, i) => i !== leadIdx).slice(0, 240);
 
   document.getElementById("lead").innerHTML = lead ?
-    '<article class="lead fade"><a href="' + esc(lead.link) + '" target="_blank" rel="noopener">' + pic(lead) + '</a>' +
+    '<article class="lead fade"><a href="' + esc(lead.link) + '" target="_blank" rel="noopener">' + pic(lead, 600) + '</a>' +
     '<div>' + kicker(lead) + '<a href="' + esc(lead.link) + '" target="_blank" rel="noopener"><h2>' + esc(lead.title) + '</h2></a>' +
     '<p>' + esc(lead.summary) + '</p></div></article>' : "";
 
