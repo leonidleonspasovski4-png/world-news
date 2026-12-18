@@ -60,6 +60,23 @@ def child_text(item, *names):
     return ""
 
 
+IMG_IN_TEXT = re.compile(r"""<img[^>]+src=["'](https://[^"']+)""", re.I)
+
+
+def find_image(item):
+    """Find a picture for a story: media tags, an enclosure, or an <img> in the text."""
+    for child in item.iter():
+        tag = child.tag.split("}")[-1]
+        url = child.get("url", "")
+        if tag in ("thumbnail", "content") and url.startswith("https://"):
+            if tag == "thumbnail" or child.get("medium") == "image" or child.get("type", "").startswith("image"):
+                return url
+        if tag == "enclosure" and child.get("type", "").startswith("image") and url.startswith("https://"):
+            return url
+    match = IMG_IN_TEXT.search(child_text(item, "description", "summary", "encoded"))
+    return match.group(1) if match else ""
+
+
 def to_timestamp(date_text):
     try:
         return parsedate_to_datetime(date_text).timestamp()
@@ -95,6 +112,7 @@ def fetch_feed(feed):
             "link": link,
             "summary": clean(child_text(item, "description", "summary"))[:280],
             "time": to_timestamp(child_text(item, "pubDate", "published", "updated", "date")),
+            "image": find_image(item),
             "source": name,
             "region": region,
         })
@@ -117,78 +135,195 @@ def get_news():
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>World News</title>
+<title>World News: headlines from every continent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#f6f5f1; --card:#fff; --ink:#1c1c1c; --muted:#6b6b6b; --line:#e3e1da; --accent:#b4321f; }
+  :root {
+    --paper:#faf8f3; --surface:#ffffff; --ink:#111111; --ink-2:#4a4a4a; --rule:#dedad0;
+    --accent:#c8102e; --accent-ink:#ffffff; --chip:#f0ede4;
+    --serif:"Fraunces", Georgia, "Times New Roman", serif;
+    --sans:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#141414; --card:#1e1e1e; --ink:#eee; --muted:#9a9a9a; --line:#2e2e2e; --accent:#ff6a52; }
+    :root { --paper:#131312; --surface:#1b1b1a; --ink:#ece9e2; --ink-2:#a8a59d; --rule:#2e2d2a;
+            --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; }
   }
   * { box-sizing:border-box; }
-  body { margin:0; font-family: Georgia, "Times New Roman", serif; background:var(--bg); color:var(--ink); }
-  header { padding:28px 20px 12px; text-align:center; border-bottom:3px double var(--line); }
-  h1 { margin:0; font-size:42px; letter-spacing:1px; }
-  .sub { color:var(--muted); font-family:system-ui, sans-serif; font-size:14px; margin-top:6px; }
-  .bar { position:sticky; top:0; background:var(--bg); padding:12px 20px; display:flex; flex-wrap:wrap; gap:8px;
-         justify-content:center; border-bottom:1px solid var(--line); font-family:system-ui, sans-serif; z-index:2; }
-  .bar button { border:1px solid var(--line); background:var(--card); color:var(--ink); padding:7px 14px;
-                border-radius:999px; cursor:pointer; font-size:14px; }
-  .bar button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .bar input { padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:var(--card);
-               color:var(--ink); min-width:220px; font-size:14px; }
-  main { max-width:1200px; margin:0 auto; padding:20px; display:grid; gap:16px;
-         grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); }
-  article { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
-  article a { color:inherit; text-decoration:none; }
-  article a:hover h2 { color:var(--accent); }
-  h2 { font-size:19px; line-height:1.3; margin:6px 0 8px; }
-  .meta { font-family:system-ui, sans-serif; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
-  .meta b { color:var(--accent); }
-  p { margin:0; color:var(--muted); font-size:15px; line-height:1.45; }
-  .empty { grid-column:1/-1; text-align:center; color:var(--muted); font-family:system-ui, sans-serif; padding:40px; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; min-height:100dvh; background:var(--paper); color:var(--ink);
+         font:400 16px/1.55 var(--sans); }
+  a { color:inherit; text-decoration:none; }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:3px; border-radius:2px; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 24px; }
+
+  /* Masthead */
+  .masthead { border-bottom:1px solid var(--ink); }
+  .dateline { display:flex; justify-content:space-between; gap:16px; padding:12px 0;
+              font-size:13px; font-weight:500; color:var(--ink-2); border-bottom:1px solid var(--rule); }
+  .live { display:inline-flex; align-items:center; gap:8px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
+  h1 { font-family:var(--serif); font-weight:800; font-size:clamp(44px, 8vw, 96px); line-height:1;
+       letter-spacing:-0.02em; text-align:center; margin:24px 0 8px; }
+  .tagline { text-align:center; margin:0 0 20px; color:var(--ink-2); font-size:15px; }
+
+  /* Sticky filter bar */
+  .bar { position:sticky; top:0; z-index:5; background:var(--paper);
+         border-bottom:1px solid var(--rule); }
+  .bar .wrap { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-top:12px; padding-bottom:12px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; flex:1 1 auto; }
+  .chip { min-height:44px; padding:0 16px; border:1px solid var(--rule); background:var(--chip); color:var(--ink);
+          font:500 14px var(--sans); border-radius:999px; cursor:pointer; touch-action:manipulation;
+          transition:background-color .2s, color .2s, border-color .2s; }
+  .chip:hover { border-color:var(--ink); }
+  .chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+  .search { position:relative; flex:0 1 300px; min-width:220px; }
+  .search label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .search svg { position:absolute; left:14px; top:50%; transform:translateY(-50%); width:18px; height:18px;
+                color:var(--ink-2); pointer-events:none; }
+  .search input { width:100%; min-height:44px; padding:0 14px 0 42px; border:1px solid var(--rule);
+                  border-radius:999px; background:var(--surface); color:var(--ink); font:400 15px var(--sans); }
+  .search input::placeholder { color:var(--ink-2); }
+
+  .status { font-size:13px; color:var(--ink-2); padding:16px 0 0; }
+
+  /* Lead story */
+  .lead { display:grid; grid-template-columns:1.4fr 1fr; gap:32px; padding:24px 0 32px;
+          border-bottom:1px solid var(--ink); }
+  .lead .pic { aspect-ratio:16/10; }
+  .lead h2 { font-size:clamp(28px, 3.4vw, 44px); line-height:1.1; margin:12px 0 16px; }
+  .lead p { font-size:18px; color:var(--ink-2); max-width:60ch; }
+
+  /* Grid */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));
+          gap:0 32px; padding:8px 0 64px; }
+  .story { padding:24px 0; border-bottom:1px solid var(--rule); }
+  .story a, .lead a { display:block; cursor:pointer; }
+  .pic { width:100%; aspect-ratio:16/9; overflow:hidden; background:var(--chip); margin-bottom:14px; }
+  .pic img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .35s ease; }
+  a:hover .pic img { transform:scale(1.03); }
+  .kicker { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2); }
+  .kicker b { color:var(--accent); font-weight:600; }
+  h2, h3 { font-family:var(--serif); font-weight:600; color:var(--ink); }
+  h3 { font-size:22px; line-height:1.2; margin:8px 0 8px; }
+  a:hover h2, a:hover h3 { text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px; }
+  .story p { margin:0; color:var(--ink-2); font-size:15px;
+             display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+
+  .empty { grid-column:1/-1; text-align:center; color:var(--ink-2); padding:64px 0; }
+  .skel { height:220px; margin:24px 0; background:linear-gradient(90deg, var(--chip), var(--surface), var(--chip));
+          background-size:200% 100%; animation:sh 1.4s infinite linear; }
+  @keyframes sh { to { background-position:-200% 0; } }
+  .fade { animation:in .4s ease both; }
+  @keyframes in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+
+  footer { border-top:1px solid var(--ink); padding:24px 0 40px; font-size:13px; color:var(--ink-2); }
+
+  @media (max-width: 860px) {
+    .lead { grid-template-columns:1fr; gap:16px; }
+    .wrap { padding:0 16px; }
+    .search { flex:1 1 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation:none !important; transition:none !important; }
+  }
 </style></head>
 <body>
-<header><h1>World News</h1><div class="sub" id="status">Loading headlines from around the world...</div></header>
-<div class="bar" id="bar"></div>
-<main id="list"><div class="empty">Loading...</div></main>
+<header class="masthead"><div class="wrap">
+  <div class="dateline"><span id="today"></span><span class="live"><span class="dot" aria-hidden="true"></span>Live from every continent</span></div>
+  <h1>World News</h1>
+  <p class="tagline">The latest headlines from 20 newsrooms around the world, in one place.</p>
+</div></header>
+
+<nav class="bar" aria-label="Filter stories"><div class="wrap">
+  <div class="chips" id="chips"></div>
+  <div class="search">
+    <label for="q">Search news</label>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Search headlines, places, sources" autocomplete="off">
+  </div>
+</div></nav>
+
+<main class="wrap">
+  <div class="status" id="status" aria-live="polite">Loading the latest headlines</div>
+  <section id="lead"></section>
+  <section class="grid" id="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></section>
+</main>
+
+<footer><div class="wrap">Headlines link to the original publishers. Updated every 10 minutes.</div></footer>
+
 <script>
 const REGIONS = ["All","Global","Europe","North America","South America","Africa","Middle East","Asia","Oceania"];
-let news = [], region = "All", search = "";
+let news = [], region = "All", search = "", timer;
 
-function esc(s) { return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function ago(t) {
   if (!t) return "";
   const m = Math.round((Date.now()/1000 - t) / 60);
-  if (m < 60) return Math.max(m,0) + " min ago";
+  if (m < 60) return Math.max(m, 1) + " min ago";
   if (m < 1440) return Math.round(m/60) + " h ago";
   return Math.round(m/1440) + " d ago";
 }
-function drawBar() {
-  const bar = document.getElementById("bar");
-  bar.innerHTML = REGIONS.map(r => `<button class="${r===region?'on':''}" data-r="${r}">${r}</button>`).join("")
-    + `<input id="q" placeholder="Search news..." value="${esc(search)}">`;
-  bar.querySelectorAll("button").forEach(b => b.onclick = () => { region = b.dataset.r; drawBar(); draw(); });
-  const q = document.getElementById("q");
-  q.oninput = () => { search = q.value; draw(); };
+function pic(a) {
+  if (!a.image || a.image.indexOf("https://") !== 0) return "";
+  return '<div class="pic"><img src="' + esc(a.image) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>';
 }
+function kicker(a) {
+  return '<div class="kicker"><b>' + esc(a.source) + '</b> · ' + esc(a.region) + ' · ' + ago(a.time) + '</div>';
+}
+
+document.getElementById("today").textContent =
+  new Date().toLocaleDateString(undefined, { weekday:"long", year:"numeric", month:"long", day:"numeric" });
+
+const chips = document.getElementById("chips");
+chips.innerHTML = REGIONS.map(r =>
+  '<button class="chip" type="button" data-r="' + r + '" aria-pressed="' + (r === region) + '">' + r + '</button>').join("");
+chips.addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  region = b.dataset.r;
+  chips.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.r === region)));
+  draw();
+});
+document.getElementById("q").addEventListener("input", e => {
+  clearTimeout(timer); timer = setTimeout(() => { search = e.target.value; draw(); }, 150);
+});
+
 function draw() {
-  const words = search.toLowerCase();
+  const words = search.trim().toLowerCase();
   const shown = news.filter(a => (region === "All" || a.region === region) &&
     (!words || (a.title + " " + a.summary + " " + a.source).toLowerCase().includes(words)));
-  document.getElementById("list").innerHTML = shown.length ? shown.slice(0, 300).map(a => `
-    <article><a href="${esc(a.link)}" target="_blank" rel="noopener">
-      <div class="meta"><b>${esc(a.source)}</b> · ${esc(a.region)} · ${ago(a.time)}</div>
-      <h2>${esc(a.title)}</h2><p>${esc(a.summary)}</p></a></article>`).join("")
-    : `<div class="empty">No stories match.</div>`;
-}
-async function load() {
-  const res = await fetch("/api/news");
-  news = await res.json();
+  const leadIdx = shown.findIndex(a => a.image);
+  const lead = leadIdx >= 0 ? shown[leadIdx] : null;
+  const rest = shown.filter((a, i) => i !== leadIdx).slice(0, 240);
+
+  document.getElementById("lead").innerHTML = lead ?
+    '<article class="lead fade"><a href="' + esc(lead.link) + '" target="_blank" rel="noopener">' + pic(lead) + '</a>' +
+    '<div>' + kicker(lead) + '<a href="' + esc(lead.link) + '" target="_blank" rel="noopener"><h2>' + esc(lead.title) + '</h2></a>' +
+    '<p>' + esc(lead.summary) + '</p></div></article>' : "";
+
+  document.getElementById("list").innerHTML = rest.length ? rest.map((a, i) =>
+    '<article class="story fade" style="animation-delay:' + Math.min(i, 12) * 35 + 'ms"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">' +
+    pic(a) + kicker(a) + '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a></article>').join("")
+    : (lead ? "" : '<div class="empty">No stories match. Try another region or search word.</div>');
+
   const sources = new Set(news.map(a => a.source)).size;
   document.getElementById("status").textContent =
-    `${news.length} stories from ${sources} sources · updated ${new Date().toLocaleTimeString()}`;
-  draw();
+    shown.length + " of " + news.length + " stories · " + sources + " sources · updated " +
+    new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
 }
-drawBar(); load(); setInterval(load, 10 * 60 * 1000);
+
+async function load() {
+  try {
+    const res = await fetch("/api/news");
+    news = await res.json();
+    draw();
+  } catch (e) {
+    document.getElementById("status").textContent = "Could not load the news. It will try again in a moment.";
+    setTimeout(load, 15000);
+  }
+}
+load(); setInterval(load, 10 * 60 * 1000);
 </script>
 </body></html>"""
 
