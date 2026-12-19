@@ -485,6 +485,30 @@ PAGE = """<!doctype html>
             text-underline-offset:3px; transition:text-decoration-color 160ms var(--ease); }
   .also a:hover { text-decoration-color:var(--ink); }
   .story .also a, .lead .also a { display:inline; }
+  .compare-btn { display:block; margin-top:8px; padding:6px 12px; min-height:36px; border:1px solid var(--edge); border-radius:8px;
+    background:transparent; color:var(--ink); font:500 14px var(--sans); cursor:pointer; transition:background .2s var(--ease), border-color .2s var(--ease); }
+  .compare-btn:hover { background:var(--chip); border-color:var(--ink); }
+  .compare-btn:focus-visible, .cmp button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .cmp { width:min(760px, calc(100% - 32px)); max-height:min(86vh, 900px); padding:0; border:1px solid var(--rule); border-radius:16px;
+    background:var(--paper); color:var(--ink); overflow:auto; overscroll-behavior:contain; }
+  .cmp::backdrop { background:rgba(10,10,10,.55); }
+  .cmp[open] { animation:cmpIn .25s var(--ease); }
+  @keyframes cmpIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+  .cmp-head { position:sticky; top:0; z-index:1; display:flex; justify-content:space-between; align-items:flex-start; gap:16px;
+    padding:24px 28px 16px; background:var(--paper); border-bottom:1px solid var(--ink); }
+  .cmp-head h2 { margin:0; font:700 clamp(24px, 4vw, 32px)/1.1 var(--serif); letter-spacing:-0.01em; }
+  .cmp-meta { margin-top:6px; font:400 13px var(--mono); color:var(--ink-3); }
+  .cmp-actions { display:flex; gap:8px; flex-shrink:0; }
+  .cmp-list { list-style:none; margin:0; padding:0 28px 12px; }
+  .cmp-row { padding:20px 0; border-bottom:1px solid var(--rule); }
+  .cmp-row:last-child { border-bottom:0; }
+  .cmp-row a { color:inherit; text-decoration:none; }
+  .cmp-row h3 { margin:6px 0 0; font:500 22px/1.25 var(--serif); }
+  .cmp-row a:hover h3 { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:4px; }
+  .cmp-row p { margin:8px 0 0; color:var(--ink-2); font-size:15px; line-height:1.5; }
+  .first { margin-left:8px; padding:2px 8px; border-radius:6px; background:var(--accent); color:#fff;
+    font:700 11px var(--sans); letter-spacing:.04em; text-transform:uppercase; }
+  .is-dark .first { color:#131312; }  /* dark text reads better on the brighter dark-mode red */
   .more-wrap { display:flex; justify-content:center; padding:0 0 64px; }
   .more { padding:0 24px; }
   .foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px; }
@@ -512,6 +536,10 @@ PAGE = """<!doctype html>
     .tagline { font-size:17px; }
     .src { min-height:44px; }
     .src-panel { padding:16px; }
+    .cmp { width:100%; max-width:none; max-height:92vh; margin:auto 0 0; border-radius:16px 16px 0 0; }
+    .cmp-head { flex-direction:column; padding:20px 16px 12px; }
+    .cmp-list { padding:0 16px 24px; }
+    .cmp-row h3 { font-size:19px; }
     .bar { position:static; }
     html { scroll-padding-top:0; }
     .live { display:none; }
@@ -584,6 +612,20 @@ PAGE = """<!doctype html>
 <button class="to-top" id="toTop" type="button" aria-label="Back to top" title="Back to top">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
 </button>
+
+<dialog class="cmp" id="compare" aria-labelledby="cmpTitle">
+  <div class="cmp-head">
+    <div>
+      <h2 id="cmpTitle">How the world reported it</h2>
+      <div class="cmp-meta" id="cmpMeta"></div>
+    </div>
+    <div class="cmp-actions">
+      <button class="src-btn" id="cmpCopy" type="button">Copy link</button>
+      <button class="src-btn cmp-x" id="cmpClose" type="button" aria-label="Close">Close</button>
+    </div>
+  </div>
+  <ol class="cmp-list" id="cmpList"></ol>
+</dialog>
 
 <footer><div class="wrap foot">Headlines link to the original publishers. Updated every 10 minutes.<a href="/about">About this site</a></div></footer>
 
@@ -659,7 +701,7 @@ function pick(story, words) {
   if (!inRegion.length) return null;
   if (words && !versions.some(m => (m.title + " " + m.summary + " " + m.source).toLowerCase().includes(words))) return null;
   const lead = inRegion[0];
-  return Object.assign({}, lead, { others: versions.filter(m => m !== lead) });
+  return Object.assign({}, lead, { others: versions.filter(m => m !== lead), key: story.link });
 }
 function alsoLine(a) {
   if (!a.others.length) return "";
@@ -668,8 +710,61 @@ function alsoLine(a) {
   const extra = a.others.length - links.length;
   const list = extra > 0 ? links.join(", ") + " and " + extra + " more"
     : links.length > 1 ? links.slice(0, -1).join(", ") + " and " + links[links.length - 1] : links[0];
-  return '<div class="also">Also covered by ' + list + '</div>';
+  return '<div class="also">Also covered by ' + list +
+    '<button class="compare-btn" type="button" data-key="' + esc(a.key) + '">Compare ' + (a.others.length + 1) + ' headlines</button></div>';
 }
+
+// --- Compare: every newsroom's headline for one story, side by side ---
+const cmp = document.getElementById("compare");
+function storyId(link) {  // a short, stable id for share links
+  let h = 5381;
+  for (let i = 0; i < link.length; i++) h = (h * 33 + link.charCodeAt(i)) % 2147483647;
+  return h.toString(36);
+}
+function openCompare(story, opener) {
+  const versions = [story].concat(story.also || []).filter(m => !hidden.has(m.source))
+    .sort((a, b) => (a.time || 0) - (b.time || 0));
+  if (versions.length < 2) return;
+  const regions = new Set(versions.map(m => m.region));
+  document.getElementById("cmpMeta").textContent =
+    versions.length + " newsrooms · " + regions.size + (regions.size === 1 ? " region" : " regions") + " · oldest first";
+  document.getElementById("cmpList").innerHTML = versions.map((m, i) =>
+    '<li class="cmp-row">' +
+      '<div class="kicker"><b>' + esc(m.source) + '</b> · ' + esc(m.region) + ' · ' + ago(m.time) +
+        (i === 0 ? '<span class="first">First to report</span>' : '') + '</div>' +
+      '<a href="' + esc(m.link) + '" target="_blank" rel="noopener"><h3>' + esc(m.title) + '</h3></a>' +
+      (m.summary ? '<p>' + esc(m.summary) + '</p>' : '') +
+    '</li>').join("");
+  document.getElementById("cmpCopy").textContent = "Copy link";
+  cmp.dataset.id = storyId(story.link);
+  history.replaceState(null, "", "#compare-" + cmp.dataset.id);
+  cmp.opener = opener || null;
+  if (!cmp.open) cmp.showModal();
+  cmp.scrollTop = 0;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest(".compare-btn"); if (!b) return;
+  const story = news.find(s => s.link === b.dataset.key);
+  if (story) openCompare(story, b);
+});
+document.getElementById("cmpClose").addEventListener("click", () => cmp.close());
+cmp.addEventListener("click", e => { if (e.target === cmp) cmp.close(); });  // a click outside the box closes it
+cmp.addEventListener("close", () => {
+  history.replaceState(null, "", location.pathname + location.search);
+  if (cmp.opener && document.contains(cmp.opener)) cmp.opener.focus();
+});
+document.getElementById("cmpCopy").addEventListener("click", async e => {
+  const url = location.origin + "/#compare-" + cmp.dataset.id;
+  try { await navigator.clipboard.writeText(url); e.target.textContent = "Link copied"; }
+  catch (err) { prompt("Copy this link:", url); }
+});
+function openFromLink() {  // a shared link like /#compare-abc12 opens that comparison
+  const m = location.hash.match(/^#compare-([a-z0-9]+)$/);
+  if (!m) return;
+  const story = news.find(s => storyId(s.link) === m[1]);
+  if (story) openCompare(story); else history.replaceState(null, "", location.pathname + location.search);
+}
+window.addEventListener("hashchange", openFromLink);  // a compare link opened while the site is already showing
 
 function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function ago(t) {
@@ -768,7 +863,7 @@ async function load() {
   }
 }
 // The news comes inside the page, so draw it at once; after that, check for fresh news every 10 minutes.
-if (Array.isArray(window.NEWS) && window.NEWS.length) { news = window.NEWS; drawSources(); draw(); } else load();
+if (Array.isArray(window.NEWS) && window.NEWS.length) { news = window.NEWS; drawSources(); draw(); openFromLink(); } else load().then(openFromLink);
 setInterval(load, 10 * 60 * 1000);
 </script>
 </body></html>"""
