@@ -795,9 +795,35 @@ NOT_FOUND = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="
 <p>This page doesn't exist. <a href="/" style="color:#111">Go to the latest headlines</a></p></body></html>""".encode()
 
 
+def health():
+    """For uptime monitors: 200 when the news is fresh and most feeds work, 503 when something is wrong."""
+    get_news()
+    failed = sorted(name for name, state in feed_status.items() if state.startswith("error"))
+    age = (time.time() - cache["time"]) / 60
+    problems = []
+    if age > 30:
+        problems.append(f"news is {age:.0f} minutes old")
+    if len(failed) > 8:
+        problems.append(f"{len(failed)} of {len(FEEDS)} feeds are failing")
+    report = {
+        "status": "problem" if problems else "ok",
+        "problems": problems,
+        "stories": len(cache["articles"]),
+        "feeds_ok": len(FEEDS) - len(failed),
+        "feeds_failing": failed,
+        "news_age_minutes": round(age, 1),
+    }
+    return (503 if problems else 200), json.dumps(report, indent=1).encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
-        # Hosting sites send HEAD requests to check the site is alive.
+        # Hosting sites and uptime monitors send HEAD requests to check the site is alive.
+        if self.path.split("?")[0] == "/health":
+            self.send_response(health()[0])
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            return
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
@@ -812,6 +838,9 @@ class Handler(BaseHTTPRequestHandler):
             get_news()
             body = cache["json"]
             content_type = "application/json"
+        elif path == "/health":
+            status, body = health()
+            content_type, cache_for = "application/json", 0
         elif path == "/api/status":  # which feeds loaded, and why the others failed
             get_news()
             body = json.dumps(dict(sorted(feed_status.items())), indent=1).encode()
