@@ -466,7 +466,7 @@ PAGE = """<!doctype html>
 
   /* Grid */
   .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));
-          gap:0 32px; padding:8px 0 64px; }
+          gap:0 32px; padding:8px 0 32px; }
   .story { padding:24px 0; border-bottom:1px solid var(--rule); }
   .story a, .lead a { display:block; cursor:pointer; }
   .pic { width:100%; aspect-ratio:16/9; overflow:hidden; background:var(--chip); margin-bottom:16px; }
@@ -485,6 +485,8 @@ PAGE = """<!doctype html>
             text-underline-offset:3px; transition:text-decoration-color 160ms var(--ease); }
   .also a:hover { text-decoration-color:var(--ink); }
   .story .also a, .lead .also a { display:inline; }
+  .more-wrap { display:flex; justify-content:center; padding:0 0 64px; }
+  .more { padding:0 24px; }
   .empty { grid-column:1/-1; text-align:center; color:var(--ink-2); padding:64px 0; }
   .skel { height:220px; margin:24px 0; background:var(--chip); }
   .fade { animation:in 400ms var(--ease) both; }
@@ -562,6 +564,7 @@ PAGE = """<!doctype html>
   </div>
   <section id="lead"></section>
   <section class="grid" id="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></section>
+  <div class="more-wrap"><button class="src-btn more" id="more" type="button" hidden>Show more stories</button></div>
 </main>
 
 <button class="to-top" id="toTop" type="button" aria-label="Back to top" title="Back to top">
@@ -624,11 +627,11 @@ srcBtn.addEventListener("click", () => openSources(srcPanel.hidden));
 srcPanel.addEventListener("keydown", e => { if (e.key === "Escape") { openSources(false); srcBtn.focus(); } });
 srcList.addEventListener("change", e => {
   if (e.target.checked) hidden.delete(e.target.value); else hidden.add(e.target.value);
-  saveHidden(); showCount(); draw();
+  saveHidden(); showCount(); limit = PAGE_SIZE; draw();
 });
-document.getElementById("srcAll").addEventListener("click", () => { hidden.clear(); saveHidden(); showCount(); draw(); });
+document.getElementById("srcAll").addEventListener("click", () => { hidden.clear(); saveHidden(); showCount(); limit = PAGE_SIZE; draw(); });
 document.getElementById("srcNone").addEventListener("click", () => {
-  everything().forEach(a => hidden.add(a.source)); saveHidden(); showCount(); draw();
+  everything().forEach(a => hidden.add(a.source)); saveHidden(); showCount(); limit = PAGE_SIZE; draw();
 });
 
 const REGIONS =["All","Global","Europe","North America","South America","Africa","Middle East","Asia","Oceania"];
@@ -684,12 +687,36 @@ chips.addEventListener("click", e => {
   const b = e.target.closest(".chip"); if (!b) return;
   region = b.dataset.r;
   chips.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.r === region)));
-  draw();
+  limit = PAGE_SIZE; draw();
   // Jump back to the top so the first stories of the chosen region are what you see.
   window.scrollTo(0, 0);
 });
 document.getElementById("q").addEventListener("input", e => {
-  clearTimeout(timer); timer = setTimeout(() => { search = e.target.value; draw(); }, 150);
+  clearTimeout(timer); timer = setTimeout(() => { search = e.target.value; limit = PAGE_SIZE; draw(); }, 150);
+});
+
+// Show the stories in parts: the first PAGE_SIZE, then more each time "Show more stories" is pressed.
+const PAGE_SIZE = 90;
+let limit = PAGE_SIZE, rest = [];
+const moreBtn = document.getElementById("more");
+function card(a, i) {
+  return '<article class="story fade" style="animation-delay:' + Math.min(i, 6) * 40 + 'ms"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">' +
+    pic(a) + kicker(a) + '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a>' + alsoLine(a) + '</article>';
+}
+function showMoreButton() {
+  const left = rest.length - limit;
+  moreBtn.hidden = left <= 0;
+  moreBtn.textContent = "Show more stories (" + left + " left)";
+}
+moreBtn.addEventListener("click", () => {
+  const start = limit;
+  limit += PAGE_SIZE;
+  const list = document.getElementById("list");
+  list.insertAdjacentHTML("beforeend", rest.slice(start, limit).map(card).join(""));
+  // Keyboard users continue from the first new story.
+  const first = list.children[start];
+  if (first) first.querySelector("a").focus({ preventScroll: true });
+  showMoreButton();
 });
 
 function draw() {
@@ -698,22 +725,21 @@ function draw() {
   // The big top story needs a sharp picture, so skip sites known to send small ones.
   const leadIdx = shown.findIndex(a => a.image && !/mercopress|japantimes|guim/.test(a.image));
   const lead = leadIdx >= 0 ? shown[leadIdx] : null;
-  const rest = shown.filter((a, i) => i !== leadIdx).slice(0, 240);
+  rest = shown.filter((a, i) => i !== leadIdx);
 
   document.getElementById("lead").innerHTML = lead ?
     '<article class="lead fade"><a href="' + esc(lead.link) + '" target="_blank" rel="noopener">' + pic(lead, 600) + '</a>' +
     '<div>' + kicker(lead) + '<a href="' + esc(lead.link) + '" target="_blank" rel="noopener"><h2' + (lead.title.length > 90 ? ' class="long"' : '') + '>' + esc(lead.title) + '</h2></a>' +
     '<p>' + esc(lead.summary) + '</p>' + alsoLine(lead) + '</div></article>' : "";
 
-  document.getElementById("list").innerHTML = rest.length ? rest.map((a, i) =>
-    '<article class="story fade" style="animation-delay:' + Math.min(i, 6) * 40 + 'ms"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">' +
-    pic(a) + kicker(a) + '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a>' + alsoLine(a) + '</article>').join("")
+  document.getElementById("list").innerHTML = rest.length ? rest.slice(0, limit).map(card).join("")
     : (lead ? "" : '<div class="empty">No stories match. Try another region, a different search word, or show more sources.</div>');
 
   const all = [...new Set(everything().map(a => a.source))], on = all.filter(s => !hidden.has(s)).length;
   document.getElementById("status").textContent =
     shown.length + " of " + news.length + " stories · " + (on < all.length ? on + " of " : "") + all.length + " sources · updated " +
     new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
+  showMoreButton();
 }
 
 async function load() {
