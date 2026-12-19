@@ -4,3 +4,5 @@
 !world_news.py
 !requirements.txt
 !render.yaml
+!static/
+!static/*

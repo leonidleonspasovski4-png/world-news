@@ -50,6 +50,8 @@ FEEDS = [
 ]
 
 CACHE_SECONDS = 600  # refresh news every 10 minutes
+# The site's public address, used in share previews and for search engines.
+SITE = os.environ.get("SITE_URL", "https://world-news-l7tf.onrender.com").rstrip("/")
 cache = {"time": 0, "articles": []}
 
 
@@ -330,7 +332,7 @@ def refresh_news():
         stories = group_stories(articles)
         data = json.dumps(stories)
         # The page carries the news inside it, so stories show without a second request.
-        page = PAGE.replace("__NEWS_DATA__", data.replace("</", "<\\/"))
+        page = PAGE.replace("__SITE__", SITE).replace("__NEWS_DATA__", data.replace("</", "<\\/"))
         cache.update(articles=stories, json=data.encode(), page=page.encode(), time=time.time())
     finally:
         refresh_lock.release()
@@ -351,6 +353,23 @@ PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>World News: headlines from every continent</title>
+<meta name="description" content="The latest world headlines from nearly 30 newsrooms on every continent, in one place. Filter by region or newsroom, updated every 10 minutes.">
+<link rel="canonical" href="__SITE__/">
+<meta name="theme-color" content="#faf8f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131312" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="World News">
+<meta property="og:title" content="World News: headlines from every continent">
+<meta property="og:description" content="The latest headlines from nearly 30 newsrooms around the world, in one place.">
+<meta property="og:url" content="__SITE__/">
+<meta property="og:image" content="__SITE__/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="World News: the latest headlines from nearly 30 newsrooms around the world">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..900&family=Schibsted+Grotesk:wght@400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -715,6 +734,41 @@ setInterval(load, 10 * 60 * 1000);
 </body></html>"""
 
 
+# Small files: the tab icon, the share picture, and files that help search engines.
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+
+
+def static_file(name, content_type):
+    with open(os.path.join(STATIC_DIR, name), "rb") as f:
+        return f.read(), content_type
+
+
+FILES = {
+    "/favicon.svg": static_file("favicon.svg", "image/svg+xml"),
+    "/favicon.ico": static_file("apple-touch-icon.png", "image/png"),  # older browsers ask for this name
+    "/apple-touch-icon.png": static_file("apple-touch-icon.png", "image/png"),
+    "/icon-512.png": static_file("icon-512.png", "image/png"),
+    "/og.png": static_file("og.png", "image/png"),
+    "/robots.txt": (f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n".encode(), "text/plain; charset=utf-8"),
+    "/sitemap.xml": (f'''<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{SITE}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>
+</urlset>
+'''.encode(), "application/xml"),
+    "/site.webmanifest": (json.dumps({
+        "name": "World News", "short_name": "World News", "start_url": "/", "display": "standalone",
+        "background_color": "#faf8f3", "theme_color": "#faf8f3",
+        "icons": [{"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
+                  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}],
+    }).encode(), "application/manifest+json"),
+}
+NOT_FOUND = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · World News</title>
+<body style="font:18px/1.5 Georgia,serif;max-width:560px;margin:15vh auto;padding:0 24px;background:#faf8f3;color:#111">
+<h1 style="font-size:40px;margin:0 0 8px">Page not found</h1>
+<p>This page doesn't exist. <a href="/" style="color:#111">Go to the latest headlines</a></p></body></html>""".encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         # Hosting sites send HEAD requests to check the site is alive.
@@ -723,20 +777,28 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path == "/api/news":
+        path = self.path.split("?")[0].split("#")[0]
+        status, cache_for = 200, 60
+        if path in FILES:
+            body, content_type = FILES[path]
+            cache_for = 86400  # icons and pictures rarely change: browsers may keep them for a day
+        elif path == "/api/news":
             get_news()
             body = cache["json"]
             content_type = "application/json"
-        elif self.path == "/api/status":  # which feeds loaded, and why the others failed
+        elif path == "/api/status":  # which feeds loaded, and why the others failed
             get_news()
             body = json.dumps(dict(sorted(feed_status.items())), indent=1).encode()
             content_type = "application/json"
-        else:
+        elif path in ("/", "/index.html"):
             get_news()
             body = cache["page"]
             content_type = "text/html; charset=utf-8"
-        self.send_response(200)
+        else:
+            status, body, content_type, cache_for = 404, NOT_FOUND, "text/html; charset=utf-8", 0
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", f"public, max-age={cache_for}" if cache_for else "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
