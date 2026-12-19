@@ -253,6 +253,66 @@ def fetch_feed(feed):
     return articles[:40]
 
 
+# --- Grouping: the same event reported by several newsrooms becomes one story ---
+# Words that say nothing about which event a headline is about.
+STOP_WORDS = set("""a an the and or but of to in on at for from with by as is are was were be been being has have had
+it its this that these those than then there their they them he she his her him we our you your i not no
+after over into about amid against before during under up down out off new says said say will would could
+can may might more most just also how why what who whom when where which while all any some one two three
+first last year years day days week weeks month time live latest news report reports update updates video
+watch photos opinion analysis explainer explained us u s january february march april may june july august
+september october november december today quiz""".split())
+
+
+def key_words(title):
+    """The important words of a headline, cut to 6 letters so "sentenced" and "sentences" match."""
+    words = re.findall(r"[a-z0-9]+", title.lower().replace("\u2019", "'").replace("'s ", " "))
+    return {w[:6] for w in words
+            if w not in STOP_WORDS and (len(w) > 2 or w.isdigit()) and not re.fullmatch(r"(19|20)[0-9][0-9]", w)}
+
+
+def group_stories(articles):
+    """Put headlines about the same event together. The best one leads, the others go in "also"."""
+    words = [key_words(a["title"]) for a in articles]
+    # How many headlines use each word today: words in many headlines (like "Trump") count for less.
+    used = {}
+    for ws in words:
+        for w in ws:
+            used[w] = used.get(w, 0) + 1
+    groups = []
+    for article, ws in zip(articles, words):
+        best, best_score = None, 0
+        for group in groups:
+            if abs(group["time"] - article["time"]) > 2 * 86400:
+                continue
+            for other in group["words"]:
+                shared = ws & other
+                if len(shared) < 3:
+                    continue
+                score = len(shared) / min(len(ws), len(other))
+                weight = sum(1 if used[w] <= 12 else 0.5 for w in shared)
+                if score >= 0.6 and weight >= 2.5 and score > best_score:
+                    best, best_score = group, score
+        if best:
+            best["members"].append(article)
+            best["words"].append(ws)
+        else:
+            groups.append({"time": article["time"], "members": [article], "words": [ws]})
+    stories = []
+    for group in groups:
+        # Lead with the newest version that has a picture; one link per newsroom in "also".
+        members = sorted(group["members"], key=lambda a: (not a["image"], -a["time"]))
+        lead, also, seen = dict(members[0]), [], {members[0]["source"]}
+        for m in members[1:]:
+            if m["source"] not in seen:
+                seen.add(m["source"])
+                also.append(m)
+        lead["also"] = also
+        stories.append(lead)
+    stories.sort(key=lambda a: a["time"], reverse=True)
+    return stories
+
+
 def get_news():
     if time.time() - cache["time"] > CACHE_SECONDS or not cache["articles"]:
         print("Loading news from", len(FEEDS), "sources...")
@@ -260,7 +320,7 @@ def get_news():
             results = pool.map(fetch_feed, FEEDS)
         articles = [a for feed_articles in results for a in feed_articles]
         articles.sort(key=lambda a: a["time"], reverse=True)
-        cache["articles"] = articles
+        cache["articles"] = group_stories(articles)
         cache["time"] = time.time()
     return cache["articles"]
 
@@ -379,6 +439,11 @@ PAGE = """<!doctype html>
   .story p { margin:0; color:var(--ink-2); font-size:16px; line-height:1.5;
              display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 
+  .also { margin-top:12px; font-size:14px; line-height:1.5; color:var(--ink-3); }
+  .also a { color:var(--ink); font-weight:500; text-decoration:underline; text-decoration-color:var(--edge);
+            text-underline-offset:3px; transition:text-decoration-color 160ms var(--ease); }
+  .also a:hover { text-decoration-color:var(--ink); }
+  .story .also a, .lead .also a { display:inline; }
   .empty { grid-column:1/-1; text-align:center; color:var(--ink-2); padding:64px 0; }
   .skel { height:220px; margin:24px 0; background:var(--chip); }
   .fade { animation:in 400ms var(--ease) both; }
@@ -497,7 +562,7 @@ const srcBtn = document.getElementById("srcBtn"), srcPanel = document.getElement
 function saveHidden() { try { localStorage.setItem("hiddenSources", JSON.stringify([...hidden])); } catch (e) {} }
 function drawSources() {
   const groups = {};
-  news.forEach(a => { const g = groups[a.region] = groups[a.region] || {}; g[a.source] = (g[a.source] || 0) + 1; });
+  everything().forEach(a => { const g = groups[a.region] = groups[a.region] || {}; g[a.source] = (g[a.source] || 0) + 1; });
   srcList.innerHTML = REGIONS.filter(r => groups[r]).map(r =>
     '<fieldset class="src-group"><legend>' + r + '</legend>' + Object.keys(groups[r]).sort().map(s =>
       '<label class="src"><input type="checkbox" value="' + esc(s) + '"' + (hidden.has(s) ? "" : " checked") + '>' +
@@ -506,7 +571,7 @@ function drawSources() {
 }
 function showCount() {
   srcList.querySelectorAll("input").forEach(c => { c.checked = !hidden.has(c.value); });
-  const off = [...new Set(news.map(a => a.source))].filter(s => hidden.has(s)).length;
+  const off = [...new Set(everything().map(a => a.source))].filter(s => hidden.has(s)).length;
   document.getElementById("srcCount").textContent = off ? " · " + off + " hidden" : "";
 }
 function openSources(open) {
@@ -521,11 +586,31 @@ srcList.addEventListener("change", e => {
 });
 document.getElementById("srcAll").addEventListener("click", () => { hidden.clear(); saveHidden(); showCount(); draw(); });
 document.getElementById("srcNone").addEventListener("click", () => {
-  news.forEach(a => hidden.add(a.source)); saveHidden(); showCount(); draw();
+  everything().forEach(a => hidden.add(a.source)); saveHidden(); showCount(); draw();
 });
 
 const REGIONS =["All","Global","Europe","North America","South America","Africa","Middle East","Asia","Oceania"];
 let news = [], region = "All", search = "", timer;
+// Each story can carry other newsrooms' versions of the same event in "also".
+function everything() { return news.flatMap(s => [s].concat(s.also || [])); }
+// Pick the version to show: skip hidden newsrooms, match the region and the search words.
+function pick(story, words) {
+  const versions = [story].concat(story.also || []).filter(m => !hidden.has(m.source));
+  const inRegion = region === "All" ? versions : versions.filter(m => m.region === region);
+  if (!inRegion.length) return null;
+  if (words && !versions.some(m => (m.title + " " + m.summary + " " + m.source).toLowerCase().includes(words))) return null;
+  const lead = inRegion[0];
+  return Object.assign({}, lead, { others: versions.filter(m => m !== lead) });
+}
+function alsoLine(a) {
+  if (!a.others.length) return "";
+  const links = a.others.slice(0, 4).map(m =>
+    '<a href="' + esc(m.link) + '" target="_blank" rel="noopener" title="' + esc(m.title) + '">' + esc(m.source) + '</a>');
+  const extra = a.others.length - links.length;
+  const list = extra > 0 ? links.join(", ") + " and " + extra + " more"
+    : links.length > 1 ? links.slice(0, -1).join(", ") + " and " + links[links.length - 1] : links[0];
+  return '<div class="also">Also covered by ' + list + '</div>';
+}
 
 function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function ago(t) {
@@ -567,8 +652,7 @@ document.getElementById("q").addEventListener("input", e => {
 
 function draw() {
   const words = search.trim().toLowerCase();
-  const shown = news.filter(a => !hidden.has(a.source) && (region === "All" || a.region === region) &&
-    (!words || (a.title + " " + a.summary + " " + a.source).toLowerCase().includes(words)));
+  const shown = news.map(story => pick(story, words)).filter(Boolean);
   // The big top story needs a sharp picture, so skip sites known to send small ones.
   const leadIdx = shown.findIndex(a => a.image && !/mercopress|japantimes|guim/.test(a.image));
   const lead = leadIdx >= 0 ? shown[leadIdx] : null;
@@ -577,14 +661,14 @@ function draw() {
   document.getElementById("lead").innerHTML = lead ?
     '<article class="lead fade"><a href="' + esc(lead.link) + '" target="_blank" rel="noopener">' + pic(lead, 600) + '</a>' +
     '<div>' + kicker(lead) + '<a href="' + esc(lead.link) + '" target="_blank" rel="noopener"><h2' + (lead.title.length > 90 ? ' class="long"' : '') + '>' + esc(lead.title) + '</h2></a>' +
-    '<p>' + esc(lead.summary) + '</p></div></article>' : "";
+    '<p>' + esc(lead.summary) + '</p>' + alsoLine(lead) + '</div></article>' : "";
 
   document.getElementById("list").innerHTML = rest.length ? rest.map((a, i) =>
     '<article class="story fade" style="animation-delay:' + Math.min(i, 6) * 40 + 'ms"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">' +
-    pic(a) + kicker(a) + '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a></article>').join("")
+    pic(a) + kicker(a) + '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a>' + alsoLine(a) + '</article>').join("")
     : (lead ? "" : '<div class="empty">No stories match. Try another region, a different search word, or show more sources.</div>');
 
-  const all = [...new Set(news.map(a => a.source))], on = all.filter(s => !hidden.has(s)).length;
+  const all = [...new Set(everything().map(a => a.source))], on = all.filter(s => !hidden.has(s)).length;
   document.getElementById("status").textContent =
     shown.length + " of " + news.length + " stories · " + (on < all.length ? on + " of " : "") + all.length + " sources · updated " +
     new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
