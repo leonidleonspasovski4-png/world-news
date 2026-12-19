@@ -7,6 +7,7 @@ import json
 import os
 import re
 import time
+import threading
 import html
 import urllib.parse
 import urllib.request
@@ -313,15 +314,36 @@ def group_stories(articles):
     return stories
 
 
-def get_news():
-    if time.time() - cache["time"] > CACHE_SECONDS or not cache["articles"]:
+refresh_lock = threading.Lock()
+
+
+def refresh_news():
+    """Load all feeds and swap in the new stories. Only one refresh runs at a time."""
+    if not refresh_lock.acquire(blocking=False):
+        return
+    try:
         print("Loading news from", len(FEEDS), "sources...")
         with ThreadPoolExecutor(max_workers=16) as pool:
             results = pool.map(fetch_feed, FEEDS)
         articles = [a for feed_articles in results for a in feed_articles]
         articles.sort(key=lambda a: a["time"], reverse=True)
-        cache["articles"] = group_stories(articles)
-        cache["time"] = time.time()
+        stories = group_stories(articles)
+        data = json.dumps(stories)
+        # The page carries the news inside it, so stories show without a second request.
+        page = PAGE.replace("__NEWS_DATA__", data.replace("</", "<\\/"))
+        cache.update(articles=stories, json=data.encode(), page=page.encode(), time=time.time())
+    finally:
+        refresh_lock.release()
+
+
+def get_news():
+    if not cache["articles"]:
+        refresh_news()  # the very first visit has to wait once
+        while not cache["articles"] and refresh_lock.locked():
+            time.sleep(0.2)  # another visitor's request is already loading it
+    elif time.time() - cache["time"] > CACHE_SECONDS:
+        # Old news is still fine to show: send it now and fetch fresh news in the background.
+        threading.Thread(target=refresh_news, daemon=True).start()
     return cache["articles"]
 
 
@@ -529,6 +551,7 @@ PAGE = """<!doctype html>
 
 <footer><div class="wrap">Headlines link to the original publishers. Updated every 10 minutes.</div></footer>
 
+<script>window.NEWS = __NEWS_DATA__;</script>
 <script>
 // Light/dark toggle: remembers the choice; without one, follows the device setting.
 const root = document.documentElement, themeBtn = document.getElementById("theme");
@@ -685,7 +708,9 @@ async function load() {
     setTimeout(load, 15000);
   }
 }
-load(); setInterval(load, 10 * 60 * 1000);
+// The news comes inside the page, so draw it at once; after that, check for fresh news every 10 minutes.
+if (Array.isArray(window.NEWS) && window.NEWS.length) { news = window.NEWS; drawSources(); draw(); } else load();
+setInterval(load, 10 * 60 * 1000);
 </script>
 </body></html>"""
 
@@ -699,14 +724,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/news":
-            body = json.dumps(get_news()).encode()
+            get_news()
+            body = cache["json"]
             content_type = "application/json"
         elif self.path == "/api/status":  # which feeds loaded, and why the others failed
             get_news()
             body = json.dumps(dict(sorted(feed_status.items())), indent=1).encode()
             content_type = "application/json"
         else:
-            body = PAGE.encode()
+            get_news()
+            body = cache["page"]
             content_type = "text/html; charset=utf-8"
         self.send_response(200)
         self.send_header("Content-Type", content_type)
@@ -722,5 +749,6 @@ if __name__ == "__main__":
     # Online hosts (like Render) tell us which port to use with PORT.
     # On your own PC it falls back to 8000.
     port = int(os.environ.get("PORT", 8000))
+    threading.Thread(target=refresh_news, daemon=True).start()  # have news ready before the first visitor
     print(f"World News is running! Open http://localhost:{port}")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
