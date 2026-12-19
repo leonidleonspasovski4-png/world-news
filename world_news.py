@@ -487,6 +487,20 @@ PAGE = """<!doctype html>
   .story .also a, .lead .also a { display:inline; }
   .more-wrap { display:flex; justify-content:center; padding:0 0 64px; }
   .more { padding:0 24px; }
+  .foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px; }
+  .foot a, .about a { color:var(--ink); text-decoration:underline; text-decoration-color:var(--edge); text-underline-offset:3px; }
+  .foot a:hover, .about a:hover { text-decoration-color:var(--ink); }
+  .about-top { display:flex; justify-content:space-between; align-items:center; padding:16px 0; border-bottom:1px solid var(--ink); }
+  .about-top .name { font:900 28px var(--serif); letter-spacing:-0.02em; text-decoration:none; }
+  .about { max-width:720px; padding:48px 0 64px; }
+  .about h1 { text-align:left; font-size:clamp(40px, 6vw, 64px); margin:0 0 16px; }
+  .about .lede { font:300 22px/1.45 var(--serif); color:var(--ink-2); margin:0 0 40px; }
+  .about h2 { font-size:28px; font-weight:600; margin:40px 0 12px; }
+  .about li { margin:8px 0; }
+  .about .regions { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:24px 32px; }
+  .about .regions h3 { font:700 14px var(--sans); margin:0 0 4px; }
+  .about .regions ul { list-style:none; padding:0; margin:0; }
+  .about .regions li { margin:4px 0; }
   .empty { grid-column:1/-1; text-align:center; color:var(--ink-2); padding:64px 0; }
   .skel { height:220px; margin:24px 0; background:var(--chip); }
   .fade { animation:in 400ms var(--ease) both; }
@@ -571,7 +585,7 @@ PAGE = """<!doctype html>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
 </button>
 
-<footer><div class="wrap">Headlines link to the original publishers. Updated every 10 minutes.</div></footer>
+<footer><div class="wrap foot">Headlines link to the original publishers. Updated every 10 minutes.<a href="/about">About this site</a></div></footer>
 
 <script>window.NEWS = __NEWS_DATA__;</script>
 <script>
@@ -779,6 +793,7 @@ FILES = {
     "/sitemap.xml": (f'''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>{SITE}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>
+  <url><loc>{SITE}/about</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 </urlset>
 '''.encode(), "application/xml"),
     "/site.webmanifest": (json.dumps({
@@ -793,6 +808,62 @@ NOT_FOUND = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="
 <body style="font:18px/1.5 Georgia,serif;max-width:560px;margin:15vh auto;padding:0 24px;background:#faf8f3;color:#111">
 <h1 style="font-size:40px;margin:0 0 8px">Page not found</h1>
 <p>This page doesn't exist. <a href="/" style="color:#111">Go to the latest headlines</a></p></body></html>""".encode()
+
+
+# --- The About page: what the site is, how it works, and every newsroom ---
+HOMEPAGES = {"BBC World": "https://www.bbc.com/news/world"}  # feed addresses that aren't the website
+
+
+def homepage(name, feed_url):
+    host = urllib.parse.urlparse(feed_url).netloc
+    for prefix in ("feeds.", "rss."):
+        if host.startswith(prefix):
+            host = "www." + host[len(prefix):]
+    return HOMEPAGES.get(name, "https://" + host)
+
+
+def about_page():
+    head = PAGE[:PAGE.index("</head>")]
+    head = head.replace("<title>World News: headlines from every continent</title>", "<title>About · World News</title>")
+    head = head.replace('<link rel="canonical" href="__SITE__/">', '<link rel="canonical" href="__SITE__/about">').replace("__SITE__", SITE)
+    regions = {}
+    for name, region, url in FEEDS:
+        regions.setdefault(region, []).append(
+            f'<li><a href="{html.escape(homepage(name, url))}" target="_blank" rel="noopener">{html.escape(name)}</a></li>')
+    order = ["Global", "Europe", "North America", "South America", "Africa", "Middle East", "Asia", "Oceania"]
+    lists = "".join(f"<div><h3>{r}</h3><ul>{''.join(regions[r])}</ul></div>" for r in order if r in regions)
+    backups = ", ".join(sorted(BACKUP))
+    return f"""{head}</head>
+<body>
+<header class="wrap about-top"><a class="name" href="/">World News</a><a href="/">Latest headlines</a></header>
+<main class="wrap"><article class="about">
+  <h1>About World News</h1>
+  <p class="lede">World News puts the latest headlines from {len(FEEDS)} newsrooms on every continent on one page,
+  so you can see what the world is reporting without visiting each site.</p>
+
+  <h2>How it works</h2>
+  <ul>
+    <li>Every 10 minutes the site reads each newsroom's public news feed and collects its newest headlines.</li>
+    <li>When several newsrooms report the same event, it is shown once, with links to the other versions under "Also covered by".</li>
+    <li>Every headline links to the original article on the publisher's own site. The headlines, summaries and pictures belong to those publishers.</li>
+    <li>A few newsrooms block automatic feed readers ({html.escape(backups)}), so their headlines come through Bing News and Google News instead.</li>
+  </ul>
+
+  <h2>Your choices and privacy</h2>
+  <ul>
+    <li>There are no accounts, no ads and no tracking.</li>
+    <li>Light or dark mode and the newsrooms you hide are saved only in your own browser.</li>
+    <li>Fonts load from Google Fonts, and pictures load straight from each publisher's site.</li>
+  </ul>
+
+  <h2>The newsrooms</h2>
+  <div class="regions">{lists}</div>
+</article></main>
+<footer><div class="wrap foot">Headlines link to the original publishers. Updated every 10 minutes.<a href="/">Back to the headlines</a></div></footer>
+</body></html>""".encode()
+
+
+ABOUT = about_page()
 
 
 def health():
@@ -845,6 +916,8 @@ class Handler(BaseHTTPRequestHandler):
             get_news()
             body = json.dumps(dict(sorted(feed_status.items())), indent=1).encode()
             content_type = "application/json"
+        elif path in ("/about", "/about/"):
+            body, content_type, cache_for = ABOUT, "text/html; charset=utf-8", 3600
         elif path in ("/", "/index.html"):
             get_news()
             body = cache["page"]
