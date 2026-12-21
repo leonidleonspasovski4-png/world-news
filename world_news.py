@@ -369,9 +369,14 @@ T = {
         status="{shown} од {total} вести · извори: {sources} · ажурирано во {time}", part="{a} од {b}", hidden="скриени: {n}",
         cmp_meta="Медиуми: {n} · региони: {r} · од најстарите", cmp_meta_one="Медиуми: {n} · региони: 1 · од најстарите",
         first="Прв објави", empty="Нема вести што одговараат. Пробајте друг регион, друг збор или прикажете повеќе извори.",
-        load_error="Вестите не можеа да се вчитаат. Ќе се обиде повторно наскоро.", show_more="Прикажи повеќе вести (уште {n})"),
+        load_error="Вестите не можеа да се вчитаат. Ќе се обиде повторно наскоро.", show_more="Прикажи повеќе вести (уште {n})",
+        # Some browsers (like Chrome) don't know Macedonian dates, so the site brings its own words.
+        days="недела|понеделник|вторник|среда|четврток|петок|сабота",
+        months="јануари|февруари|март|април|мај|јуни|јули|август|септември|октомври|ноември|декември",
+        ago_minute="пред {n} мин.", ago_hour="пред {n} ч.", ago_day="пред {n} д."),
 }
-assert set(T) == set(LANGUAGES) and all(set(T[c]) == set(T["en"]) for c in T), "every language needs every phrase"
+OWN_DATE_WORDS = {"days", "months", "ago_minute", "ago_hour", "ago_day"}  # optional, for languages browsers may not know
+assert set(T) == set(LANGUAGES) and all(set(T[c]) - OWN_DATE_WORDS == set(T["en"]) for c in T), "every language needs every phrase"
 
 cache = {"time": 0, "articles": [], "langs": {}}
 
@@ -822,6 +827,9 @@ __ALTERNATES__
   .lead { display:grid; grid-template-columns:1.4fr 1fr; gap:32px; padding:24px 0 32px;
           border-bottom:1px solid var(--ink); }
   .lead .pic { aspect-ratio:16/10; }
+  .lead:has(> a:empty) { grid-template-columns:1fr; }  /* its picture was removed: no empty gap */
+  .lead:has(> a:empty) > a { display:none; }
+  .lead:has(> a:empty) h2 { max-width:24ch; }
   .lead h2 { font-weight:700; font-size:clamp(34px, 3.8vw, 52px); line-height:1.04; margin:12px 0 16px; letter-spacing:-0.025em; text-wrap:balance; }
   .lead h2.long { font-size:clamp(28px, 2.8vw, 38px); line-height:1.1; letter-spacing:-0.015em; }
   .lead p { font-size:18px; line-height:1.55; color:var(--ink-2); max-width:60ch; }
@@ -1153,13 +1161,27 @@ function openFromLink() {  // a shared link like /#compare-abc12 opens that comp
 window.addEventListener("hashchange", openFromLink);  // a compare link opened while the site is already showing
 
 function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-const RTF = new Intl.RelativeTimeFormat(LANG, { numeric: "always", style: "short" });  // "2 h ago" in each language
+// Dates and "2 h ago" in each language. If the browser doesn't know the language, the site's own words are used.
+const KNOWN = Intl.DateTimeFormat.supportedLocalesOf([LANG]).length > 0 && Intl.RelativeTimeFormat.supportedLocalesOf([LANG]).length > 0;
+const RTF = new Intl.RelativeTimeFormat(LANG, { numeric: "always", style: "short" });
+function rel(n, unit) {
+  if (!KNOWN && T["ago_" + unit]) return fmt(T["ago_" + unit], { n: n });
+  return RTF.format(-n, unit);
+}
+function longDate(d) {
+  if (!KNOWN && T.days) return T.days.split("|")[d.getDay()] + ", " + d.getDate() + " " + T.months.split("|")[d.getMonth()] + " " + d.getFullYear();
+  return d.toLocaleDateString(LANG, { weekday:"long", year:"numeric", month:"long", day:"numeric" });
+}
+function clock(d) {
+  if (!KNOWN) return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  return d.toLocaleTimeString(LANG, { hour:"2-digit", minute:"2-digit" });
+}
 function ago(t) {
   if (!t) return "";
   const m = Math.round((Date.now()/1000 - t) / 60);
-  if (m < 60) return RTF.format(-Math.max(m, 1), "minute");
-  if (m < 1440) return RTF.format(-Math.round(m/60), "hour");
-  return RTF.format(-Math.round(m/1440), "day");
+  if (m < 60) return rel(Math.max(m, 1), "minute");
+  if (m < 1440) return rel(Math.round(m/60), "hour");
+  return rel(Math.round(m/1440), "day");
 }
 function pic(a, minWidth) {
   if (!a.image || a.image.indexOf("https://") !== 0) return "";
@@ -1183,7 +1205,7 @@ function kicker(a) {
 }
 
 document.getElementById("today").textContent =
-  new Date().toLocaleDateString(LANG, { weekday:"long", year:"numeric", month:"long", day:"numeric" });
+  longDate(new Date());
 
 const chips = document.getElementById("chips");
 function drawChips() {  // only regions that have stories in this language get a button
@@ -1247,7 +1269,7 @@ function draw() {
   const all = [...new Set(everything().map(a => a.source))], on = all.filter(s => !hidden.has(s)).length;
   document.getElementById("status").textContent = fmt(T.status, {
     shown: shown.length, total: news.length, sources: on < all.length ? fmt(T.part, { a: on, b: all.length }) : all.length,
-    time: new Date().toLocaleTimeString(LANG, { hour:"2-digit", minute:"2-digit" }) });
+    time: clock(new Date()) });
   showMoreButton();
 }
 
