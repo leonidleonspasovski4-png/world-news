@@ -166,7 +166,7 @@ T = {
         title="World News: headlines from every continent",
         tagline="The latest headlines from {n} newsrooms around the world, in one place",
         description="The latest world headlines from {n} newsrooms on every continent, in one place. Filter by region or newsroom, updated every 10 minutes.",
-        live="Live from every continent", lang_label="Language", filter_label="Filter stories",
+        edition="International edition", lang_label="Language", filter_label="Filter stories",
         search_label="Search news", search_ph="Search stories", loading="Loading the latest headlines",
         sources="Sources", src_help="Untick a newsroom to hide its stories. Your choice is saved on this device.",
         show_all="Show all", hide_all="Hide all", back_top="Back to top", cmp_title="How the world reported it",
@@ -182,7 +182,7 @@ T = {
         title="World News: titulares de todo el mundo",
         tagline="Los últimos titulares de {n} redacciones en español, en un solo lugar",
         description="Los últimos titulares de {n} redacciones en español, en un solo lugar. Filtra por región o medio; se actualiza cada 10 minutos.",
-        live="En directo", lang_label="Idioma", filter_label="Filtrar noticias",
+        edition="Edición en español", lang_label="Idioma", filter_label="Filtrar noticias",
         search_label="Buscar noticias", search_ph="Buscar noticias", loading="Cargando los últimos titulares",
         sources="Medios", src_help="Desmarca un medio para ocultar sus noticias. Tu elección se guarda en este dispositivo.",
         show_all="Mostrar todos", hide_all="Ocultar todos", back_top="Volver arriba", cmp_title="Cómo lo contó cada medio",
@@ -198,7 +198,7 @@ T = {
         title="World News : l'actualité du monde entier",
         tagline="Les derniers titres de {n} rédactions francophones, réunis au même endroit",
         description="Les derniers titres de {n} rédactions francophones, réunis au même endroit. Filtrez par région ou par média ; mis à jour toutes les 10 minutes.",
-        live="En direct", lang_label="Langue", filter_label="Filtrer les articles",
+        edition="Édition francophone", lang_label="Langue", filter_label="Filtrer les articles",
         search_label="Rechercher", search_ph="Rechercher un article", loading="Chargement des derniers titres",
         sources="Médias", src_help="Décochez un média pour masquer ses articles. Votre choix est enregistré sur cet appareil.",
         show_all="Tout afficher", hide_all="Tout masquer", back_top="Retour en haut", cmp_title="Comment chaque média l'a raconté",
@@ -214,7 +214,7 @@ T = {
         title="World News: Nachrichten aus aller Welt",
         tagline="Die neuesten Schlagzeilen von {n} deutschsprachigen Redaktionen an einem Ort",
         description="Die neuesten Schlagzeilen von {n} deutschsprachigen Redaktionen an einem Ort. Nach Region oder Medium filtern, alle 10 Minuten aktualisiert.",
-        live="Live", lang_label="Sprache", filter_label="Meldungen filtern",
+        edition="Deutschsprachige Ausgabe", lang_label="Sprache", filter_label="Meldungen filtern",
         search_label="Nachrichten suchen", search_ph="Meldungen suchen", loading="Die neuesten Schlagzeilen werden geladen",
         sources="Quellen", src_help="Entferne den Haken bei einer Redaktion, um ihre Meldungen auszublenden. Deine Auswahl wird auf diesem Gerät gespeichert.",
         show_all="Alle zeigen", hide_all="Alle ausblenden", back_top="Nach oben", cmp_title="Wie die Redaktionen berichteten",
@@ -230,7 +230,7 @@ T = {
         title="World News: notícias de todo o mundo",
         tagline="As últimas manchetes de {n} redações em português, num só lugar",
         description="As últimas manchetes de {n} redações em português, num só lugar. Filtre por região ou veículo; atualizado a cada 10 minutos.",
-        live="Ao vivo", lang_label="Idioma", filter_label="Filtrar notícias",
+        edition="Edição em português", lang_label="Idioma", filter_label="Filtrar notícias",
         search_label="Pesquisar notícias", search_ph="Pesquisar notícias", loading="Carregando as últimas manchetes",
         sources="Fontes", src_help="Desmarque um veículo para ocultar as notícias dele. Sua escolha fica salva neste dispositivo.",
         show_all="Mostrar todas", hide_all="Ocultar todas", back_top="Voltar ao topo", cmp_title="Como cada redação noticiou",
@@ -246,7 +246,7 @@ T = {
         title="World News: عناوين الأخبار من كل القارات",
         tagline="أحدث العناوين من {n} غرف أخبار باللغة العربية، في مكان واحد",
         description="أحدث العناوين من {n} غرف أخبار باللغة العربية في مكان واحد. صنّف حسب المنطقة أو المصدر، ويُحدَّث كل 10 دقائق.",
-        live="مباشر", lang_label="اللغة", filter_label="تصفية الأخبار",
+        edition="الطبعة العربية", lang_label="اللغة", filter_label="تصفية الأخبار",
         search_label="ابحث في الأخبار", search_ph="ابحث في الأخبار", loading="جارٍ تحميل أحدث العناوين",
         sources="المصادر", src_help="أزل العلامة عن مصدر لإخفاء أخباره. يُحفظ اختيارك على هذا الجهاز.",
         show_all="إظهار الكل", hide_all="إخفاء الكل", back_top="العودة إلى الأعلى", cmp_title="كيف نقلت كل وسيلة الخبر",
@@ -262,7 +262,7 @@ T = {
         title="World News: новости со всех континентов",
         tagline="Свежие заголовки русскоязычных редакций ({n}) в одном месте",
         description="Свежие заголовки русскоязычных редакций ({n}) в одном месте. Фильтр по региону и изданию, обновление каждые 10 минут.",
-        live="В эфире", lang_label="Язык", filter_label="Фильтр новостей",
+        edition="Русское издание", lang_label="Язык", filter_label="Фильтр новостей",
         search_label="Поиск новостей", search_ph="Поиск новостей", loading="Загружаем свежие заголовки",
         sources="Источники", src_help="Снимите отметку с издания, чтобы скрыть его новости. Выбор сохраняется на этом устройстве.",
         show_all="Показать все", hide_all="Скрыть все", back_top="Наверх", cmp_title="Как об этом сообщили разные издания",
@@ -278,7 +278,7 @@ T = {
         title="World News：来自各大洲的新闻头条",
         tagline="汇集 {n} 家中文新闻机构的最新头条",
         description="汇集 {n} 家中文新闻机构的最新头条。可按地区或媒体筛选，每 10 分钟更新一次。",
-        live="实时", lang_label="语言", filter_label="筛选新闻",
+        edition="中文版", lang_label="语言", filter_label="筛选新闻",
         search_label="搜索新闻", search_ph="搜索新闻", loading="正在加载最新头条",
         sources="来源", src_help="取消勾选某家媒体即可隐藏其新闻。你的选择会保存在此设备上。",
         show_all="全部显示", hide_all="全部隐藏", back_top="回到顶部", cmp_title="各家媒体如何报道",
@@ -294,7 +294,7 @@ T = {
         title="World News: हर महाद्वीप की सुर्खियाँ",
         tagline="{n} हिंदी समाचार संस्थानों की ताज़ा सुर्खियाँ, एक ही जगह",
         description="{n} हिंदी समाचार संस्थानों की ताज़ा सुर्खियाँ, एक ही जगह। क्षेत्र या स्रोत के अनुसार छाँटें, हर 10 मिनट में अपडेट।",
-        live="लाइव", lang_label="भाषा", filter_label="ख़बरें छाँटें",
+        edition="हिंदी संस्करण", lang_label="भाषा", filter_label="ख़बरें छाँटें",
         search_label="ख़बरें खोजें", search_ph="ख़बरें खोजें", loading="ताज़ा सुर्खियाँ लोड हो रही हैं",
         sources="स्रोत", src_help="किसी स्रोत की ख़बरें छिपाने के लिए उसका निशान हटाएँ। आपकी पसंद इसी डिवाइस पर सहेजी जाती है।",
         show_all="सभी दिखाएँ", hide_all="सभी छिपाएँ", back_top="ऊपर जाएँ", cmp_title="किसने इसे कैसे बताया",
@@ -310,7 +310,7 @@ T = {
         title="World News: tüm kıtalardan manşetler",
         tagline="{n} Türkçe haber kuruluşundan en son manşetler, tek bir yerde",
         description="{n} Türkçe haber kuruluşundan en son manşetler, tek bir yerde. Bölgeye veya kaynağa göre filtreleyin; her 10 dakikada güncellenir.",
-        live="Canlı", lang_label="Dil", filter_label="Haberleri filtrele",
+        edition="Türkçe baskı", lang_label="Dil", filter_label="Haberleri filtrele",
         search_label="Haber ara", search_ph="Haber ara", loading="En son manşetler yükleniyor",
         sources="Kaynaklar", src_help="Bir kaynağın haberlerini gizlemek için işaretini kaldırın. Seçiminiz bu cihazda saklanır.",
         show_all="Tümünü göster", hide_all="Tümünü gizle", back_top="Başa dön", cmp_title="Her kaynak nasıl haber yaptı",
@@ -326,7 +326,7 @@ T = {
         title="World News：世界各地のニュース見出し",
         tagline="日本語の報道機関 {n} 社の最新見出しをひとつの場所に",
         description="日本語の報道機関 {n} 社の最新見出しをひとつの場所に。地域や媒体で絞り込めて、10 分ごとに更新されます。",
-        live="ライブ", lang_label="言語", filter_label="ニュースを絞り込む",
+        edition="日本語版", lang_label="言語", filter_label="ニュースを絞り込む",
         search_label="ニュースを検索", search_ph="ニュースを検索", loading="最新の見出しを読み込んでいます",
         sources="媒体", src_help="チェックを外すと、その媒体のニュースが非表示になります。選択はこの端末に保存されます。",
         show_all="すべて表示", hide_all="すべて非表示", back_top="ページの先頭へ", cmp_title="各媒体はどう伝えたか",
@@ -342,7 +342,7 @@ T = {
         title="World News: berita utama dari seluruh benua",
         tagline="Berita utama terbaru dari {n} redaksi berbahasa Indonesia, dalam satu tempat",
         description="Berita utama terbaru dari {n} redaksi berbahasa Indonesia, dalam satu tempat. Saring menurut wilayah atau media, diperbarui setiap 10 menit.",
-        live="Langsung", lang_label="Bahasa", filter_label="Saring berita",
+        edition="Edisi bahasa Indonesia", lang_label="Bahasa", filter_label="Saring berita",
         search_label="Cari berita", search_ph="Cari berita", loading="Memuat berita utama terbaru",
         sources="Sumber", src_help="Hapus centang pada media untuk menyembunyikan beritanya. Pilihan Anda disimpan di perangkat ini.",
         show_all="Tampilkan semua", hide_all="Sembunyikan semua", back_top="Kembali ke atas", cmp_title="Bagaimana tiap media memberitakannya",
@@ -358,7 +358,7 @@ T = {
         title="World News: наслови од сите континенти",
         tagline="Најновите наслови од {n} македонски редакции, на едно место",
         description="Најновите наслови од {n} македонски редакции, на едно место. Филтрирајте по регион или медиум, се ажурира на секои 10 минути.",
-        live="Во живо", lang_label="Јазик", filter_label="Филтрирај вести",
+        edition="Македонско издание", lang_label="Јазик", filter_label="Филтрирај вести",
         search_label="Пребарај вести", search_ph="Пребарај вести", loading="Се вчитуваат најновите наслови",
         sources="Извори", src_help="Отштиклирајте медиум за да ги скриете неговите вести. Изборот се зачувува на овој уред.",
         show_all="Прикажи ги сите", hide_all="Скриј ги сите", back_top="Назад на врвот", cmp_title="Како известија различните медиуми",
@@ -777,7 +777,7 @@ __ALTERNATES__
   .masthead { border-bottom:1px solid var(--ink); }
   .dateline { display:flex; justify-content:space-between; gap:16px; padding:12px 0;
               font:500 13px var(--mono); color:var(--ink-2); border-bottom:1px solid var(--rule); }
-  .live { display:inline-flex; align-items:center; gap:8px; }
+  .edition { font:600 11px var(--sans); letter-spacing:.12em; text-transform:uppercase; color:var(--ink-2); }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
   h1 { font-family:var(--serif); font-weight:900; font-size:clamp(48px, 9vw, 112px); line-height:.95;
        font-variation-settings:"opsz" 144; letter-spacing:-0.03em; word-spacing:.06em; text-align:center; margin:24px 0 8px; }
@@ -843,7 +843,7 @@ __ALTERNATES__
   .pic img { width:100%; height:100%; object-fit:cover; display:block; }
   .kicker { font:400 12px/1.5 var(--mono); color:var(--ink-3); }
   .kicker b { font:700 14px var(--sans); color:var(--ink); }
-  .kicker .dot { display:inline-block; width:6px; height:6px; margin:0 8px 2px 0; vertical-align:middle; }
+  .kicker .dot { display:inline-block; width:6px; height:6px; margin:0 0 2px; margin-inline-end:8px; vertical-align:middle; }
   h2, h3 { font-family:var(--serif); font-weight:600; color:var(--ink); }
   h3 { font-weight:500; font-size:24px; line-height:1.18; margin:8px 0; letter-spacing:-0.01em; text-wrap:balance; }
   a:hover h2, a:hover h3 { text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px; }
@@ -912,7 +912,7 @@ __ALTERNATES__
     .cmp-row h3 { font-size:19px; }
     .bar { position:static; }
     html { scroll-padding-top:0; }
-    .live { display:none; }
+    .edition { display:none; }
     .chip { padding:0 14px; }
     h3 { font-size:22px; }
   }
@@ -952,7 +952,7 @@ __ALTERNATES__
 <body>
 <header class="masthead"><div class="wrap">
   <div class="dateline"><span id="today"></span><span class="right">
-    <span class="live"><span class="dot" aria-hidden="true"></span>__T_live__</span>
+    <span class="edition">__T_edition__</span>
     <span class="lang-pick">
       <svg class="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
       <select id="lang" aria-label="__T_lang_label__">__LANG_OPTIONS__</select>
