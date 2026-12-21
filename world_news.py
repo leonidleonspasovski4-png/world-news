@@ -5,6 +5,7 @@
 
 import json
 import os
+import sys
 import re
 import time
 import threading
@@ -52,7 +53,326 @@ FEEDS = [
 CACHE_SECONDS = 600  # refresh news every 10 minutes
 # The site's public address, used in share previews and for search engines.
 SITE = os.environ.get("SITE_URL", "https://world-news-l7tf.onrender.com").rstrip("/")
-cache = {"time": 0, "articles": []}
+# --- Languages: each one has its own newsrooms that really write in that language ---
+# code: (name in that language, text direction, newsrooms as (name, region, feed address))
+LANGUAGES = {
+    "en": ("English", "ltr", FEEDS),
+    "es": ("Español", "ltr", [
+        ("BBC Mundo", "Global", "https://feeds.bbci.co.uk/mundo/rss.xml"),
+        ("DW Español", "Europe", "https://rss.dw.com/rdf/rss-sp-all"),
+        ("France 24 Español", "Europe", "https://www.france24.com/es/rss"),
+        ("El País", "Europe", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada"),
+        ("Euronews Español", "Europe", "https://es.euronews.com/rss"),
+        ("Infobae", "South America", "https://www.infobae.com/arc/outboundfeeds/rss/"),
+    ]),
+    "fr": ("Français", "ltr", [
+        ("France 24 Français", "Europe", "https://www.france24.com/fr/rss"),
+        ("RFI", "Europe", "https://www.rfi.fr/fr/rss"),
+        ("BBC Afrique", "Africa", "https://feeds.bbci.co.uk/afrique/rss.xml"),
+        ("Le Monde", "Europe", "https://www.lemonde.fr/international/rss_full.xml"),
+        ("Radio-Canada", "North America", "https://ici.radio-canada.ca/rss/96"),
+        ("Euronews Français", "Europe", "https://fr.euronews.com/rss"),
+    ]),
+    "de": ("Deutsch", "ltr", [
+        ("DW Deutsch", "Europe", "https://rss.dw.com/rdf/rss-de-all"),
+        ("tagesschau", "Europe", "https://www.tagesschau.de/xml/rss2"),
+        ("Der Spiegel", "Europe", "https://www.spiegel.de/ausland/index.rss"),
+        ("NZZ", "Europe", "https://www.nzz.ch/international.rss"),
+        ("ORF", "Europe", "https://rss.orf.at/news.xml"),
+        ("Die Zeit", "Europe", "https://newsfeed.zeit.de/politik/ausland/index"),
+    ]),
+    "pt": ("Português", "ltr", [
+        ("BBC News Brasil", "Global", "https://feeds.bbci.co.uk/portuguese/rss.xml"),
+        ("DW Brasil", "Europe", "https://rss.dw.com/rdf/rss-br-all"),
+        ("g1", "South America", "https://g1.globo.com/rss/g1/mundo/"),
+        ("Público", "Europe", "https://feeds.feedburner.com/PublicoRSS"),
+        ("RTP Notícias", "Europe", "https://www.rtp.pt/noticias/rss/mundo"),
+        ("Euronews Português", "Europe", "https://pt.euronews.com/rss"),
+    ]),
+    "ar": ("العربية", "rtl", [
+        ("BBC عربي", "Global", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+        ("DW عربية", "Europe", "https://rss.dw.com/rdf/rss-ar-all"),
+        ("France 24 عربي", "Europe", "https://www.france24.com/ar/rss"),
+        ("الجزيرة", "Middle East", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
+        ("Euronews عربي", "Europe", "https://arabic.euronews.com/rss"),
+    ]),
+    "ru": ("Русский", "ltr", [
+        ("BBC Русская служба", "Global", "https://feeds.bbci.co.uk/russian/rss.xml"),
+        ("DW Русский", "Europe", "https://rss.dw.com/rdf/rss-ru-all"),
+        ("Meduza", "Europe", "https://meduza.io/rss/all"),
+        ("Euronews Русский", "Europe", "https://ru.euronews.com/rss"),
+    ]),
+    "zh": ("中文", "ltr", [
+        ("BBC 中文", "Global", "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml"),
+        ("DW 中文", "Europe", "https://rss.dw.com/rdf/rss-chi-all"),
+        ("RFI 中文", "Europe", "https://www.rfi.fr/cn/rss"),
+        ("纽约时报中文网", "North America", "https://cn.nytimes.com/rss/"),
+    ]),
+    "hi": ("हिन्दी", "ltr", [
+        ("BBC हिंदी", "Global", "https://feeds.bbci.co.uk/hindi/rss.xml"),
+        ("अमर उजाला", "Asia", "https://www.amarujala.com/rss/world-news.xml"),
+        ("NDTV इंडिया", "Asia", "https://feeds.feedburner.com/ndtvkhabar-latest"),
+        ("दैनिक भास्कर", "Asia", "https://www.bhaskar.com/rss-v1--category-1061.xml"),
+        ("आज तक", "Asia", "https://www.aajtak.in/rssfeeds/?id=home"),
+        ("लाइव हिन्दुस्तान", "Asia", "https://feed.livehindustan.com/rss/3127"),
+    ]),
+    "tr": ("Türkçe", "ltr", [
+        ("BBC Türkçe", "Global", "https://feeds.bbci.co.uk/turkce/rss.xml"),
+        ("DW Türkçe", "Europe", "https://rss.dw.com/rdf/rss-tur-all"),
+        ("Euronews Türkçe", "Europe", "https://tr.euronews.com/rss"),
+        ("Anadolu Ajansı", "Europe", "https://www.aa.com.tr/tr/rss/default?cat=dunya"),
+    ]),
+    "ja": ("日本語", "ltr", [
+        ("NHK", "Asia", "https://www3.nhk.or.jp/rss/news/cat6.xml"),
+        ("BBC 日本語", "Global", "https://feeds.bbci.co.uk/japanese/rss.xml"),
+        ("CNN.co.jp", "North America", "http://feeds.cnn.co.jp/rss/cnn/cnn.rdf"),
+    ]),
+    "id": ("Bahasa Indonesia", "ltr", [
+        ("BBC Indonesia", "Global", "https://feeds.bbci.co.uk/indonesia/rss.xml"),
+        ("DW Indonesia", "Europe", "https://rss.dw.com/rdf/rss-ind-all"),
+        ("Antara", "Asia", "https://www.antaranews.com/rss/dunia.xml"),
+        ("CNN Indonesia", "Asia", "https://www.cnnindonesia.com/internasional/rss"),
+    ]),
+    "mk": ("Македонски", "ltr", [
+        ("МИА", "Europe", "https://mia.mk/feed"),
+        ("Слободен печат", "Europe", "https://www.slobodenpecat.mk/feed/"),
+        ("Телма", "Europe", "https://telma.com.mk/feed/"),
+        ("Нова Македонија", "Europe", "https://www.novamakedonija.com.mk/feed/"),
+        ("Фокус", "Europe", "https://fokus.mk/feed/"),
+        ("360 степени", "Europe", "https://360stepeni.mk/feed/"),
+        ("Канал 5", "Europe", "https://kanal5.com.mk/rss.aspx"),
+        ("Плусинфо", "Europe", "https://plusinfo.mk/feed/"),
+    ]),
+}
+ALL_FEEDS = [(code, feed) for code, (_, _, feeds) in LANGUAGES.items() for feed in feeds]
+
+
+def lang_path(code):
+    return "/" if code == "en" else f"/{code}/"
+
+
+# The site's own words in each language. {n} is the number of newsrooms; the page fills in the rest.
+REGION_KEYS = ["All", "Global", "Europe", "North America", "South America", "Africa", "Middle East", "Asia", "Oceania"]
+
+
+def words(region_names, **t):
+    t["regions"] = dict(zip(REGION_KEYS, region_names.split("|")))
+    return t
+
+
+T = {
+    "en": words("All|Global|Europe|North America|South America|Africa|Middle East|Asia|Oceania",
+        title="World News: headlines from every continent",
+        tagline="The latest headlines from {n} newsrooms around the world, in one place",
+        description="The latest world headlines from {n} newsrooms on every continent, in one place. Filter by region or newsroom, updated every 10 minutes.",
+        live="Live from every continent", lang_label="Language", filter_label="Filter stories",
+        search_label="Search news", search_ph="Search stories", loading="Loading the latest headlines",
+        sources="Sources", src_help="Untick a newsroom to hide its stories. Your choice is saved on this device.",
+        show_all="Show all", hide_all="Hide all", back_top="Back to top", cmp_title="How the world reported it",
+        copy_link="Copy link", link_copied="Link copied", copy_prompt="Copy this link:", close="Close",
+        footer="Headlines link to the original publishers. Updated every 10 minutes.", about="About this site",
+        to_dark="Switch to dark mode", to_light="Switch to light mode", dark="Dark mode", light="Light mode",
+        also="Also covered by {list}", more_n="{n} more", compare="Compare {n} headlines",
+        status="{shown} of {total} stories · {sources} sources · updated {time}", part="{a} of {b}", hidden="{n} hidden",
+        cmp_meta="{n} newsrooms · {r} regions · oldest first", cmp_meta_one="{n} newsrooms · 1 region · oldest first",
+        first="First to report", empty="No stories match. Try another region, a different search word, or show more sources.",
+        load_error="Could not load the news. It will try again in a moment.", show_more="Show more stories ({n} left)"),
+    "es": words("Todo|Global|Europa|Norteamérica|Sudamérica|África|Oriente Medio|Asia|Oceanía",
+        title="World News: titulares de todo el mundo",
+        tagline="Los últimos titulares de {n} redacciones en español, en un solo lugar",
+        description="Los últimos titulares de {n} redacciones en español, en un solo lugar. Filtra por región o medio; se actualiza cada 10 minutos.",
+        live="En directo", lang_label="Idioma", filter_label="Filtrar noticias",
+        search_label="Buscar noticias", search_ph="Buscar noticias", loading="Cargando los últimos titulares",
+        sources="Medios", src_help="Desmarca un medio para ocultar sus noticias. Tu elección se guarda en este dispositivo.",
+        show_all="Mostrar todos", hide_all="Ocultar todos", back_top="Volver arriba", cmp_title="Cómo lo contó cada medio",
+        copy_link="Copiar enlace", link_copied="Enlace copiado", copy_prompt="Copia este enlace:", close="Cerrar",
+        footer="Los titulares enlazan a los medios originales. Se actualiza cada 10 minutos.", about="Acerca de este sitio",
+        to_dark="Cambiar a modo oscuro", to_light="Cambiar a modo claro", dark="Modo oscuro", light="Modo claro",
+        also="También lo cubren {list}", more_n="{n} más", compare="Comparar {n} titulares",
+        status="{shown} de {total} noticias · {sources} medios · actualizado a las {time}", part="{a} de {b}", hidden="{n} ocultos",
+        cmp_meta="{n} medios · {r} regiones · primero el más antiguo", cmp_meta_one="{n} medios · 1 región · primero el más antiguo",
+        first="Primero en informar", empty="No hay noticias que coincidan. Prueba otra región, otra palabra o muestra más medios.",
+        load_error="No se pudieron cargar las noticias. Se volverá a intentar en un momento.", show_more="Mostrar más noticias (quedan {n})"),
+    "fr": words("Tout|Monde|Europe|Amérique du Nord|Amérique du Sud|Afrique|Moyen-Orient|Asie|Océanie",
+        title="World News : l'actualité du monde entier",
+        tagline="Les derniers titres de {n} rédactions francophones, réunis au même endroit",
+        description="Les derniers titres de {n} rédactions francophones, réunis au même endroit. Filtrez par région ou par média ; mis à jour toutes les 10 minutes.",
+        live="En direct", lang_label="Langue", filter_label="Filtrer les articles",
+        search_label="Rechercher", search_ph="Rechercher un article", loading="Chargement des derniers titres",
+        sources="Médias", src_help="Décochez un média pour masquer ses articles. Votre choix est enregistré sur cet appareil.",
+        show_all="Tout afficher", hide_all="Tout masquer", back_top="Retour en haut", cmp_title="Comment chaque média l'a raconté",
+        copy_link="Copier le lien", link_copied="Lien copié", copy_prompt="Copiez ce lien :", close="Fermer",
+        footer="Les titres renvoient vers les médias d'origine. Mis à jour toutes les 10 minutes.", about="À propos du site",
+        to_dark="Passer en mode sombre", to_light="Passer en mode clair", dark="Mode sombre", light="Mode clair",
+        also="Également couvert par {list}", more_n="{n} autres", compare="Comparer {n} titres",
+        status="{shown} articles sur {total} · {sources} médias · mis à jour à {time}", part="{a} sur {b}", hidden="{n} masqués",
+        cmp_meta="{n} médias · {r} régions · du plus ancien au plus récent", cmp_meta_one="{n} médias · 1 région · du plus ancien au plus récent",
+        first="Premier à en parler", empty="Aucun article ne correspond. Essayez une autre région, un autre mot ou affichez plus de médias.",
+        load_error="Impossible de charger l'actualité. Nouvel essai dans un instant.", show_more="Afficher plus d'articles (encore {n})"),
+    "de": words("Alle|Global|Europa|Nordamerika|Südamerika|Afrika|Naher Osten|Asien|Ozeanien",
+        title="World News: Nachrichten aus aller Welt",
+        tagline="Die neuesten Schlagzeilen von {n} deutschsprachigen Redaktionen an einem Ort",
+        description="Die neuesten Schlagzeilen von {n} deutschsprachigen Redaktionen an einem Ort. Nach Region oder Medium filtern, alle 10 Minuten aktualisiert.",
+        live="Live", lang_label="Sprache", filter_label="Meldungen filtern",
+        search_label="Nachrichten suchen", search_ph="Meldungen suchen", loading="Die neuesten Schlagzeilen werden geladen",
+        sources="Quellen", src_help="Entferne den Haken bei einer Redaktion, um ihre Meldungen auszublenden. Deine Auswahl wird auf diesem Gerät gespeichert.",
+        show_all="Alle zeigen", hide_all="Alle ausblenden", back_top="Nach oben", cmp_title="Wie die Redaktionen berichteten",
+        copy_link="Link kopieren", link_copied="Link kopiert", copy_prompt="Diesen Link kopieren:", close="Schließen",
+        footer="Die Schlagzeilen verlinken auf die Originalquellen. Alle 10 Minuten aktualisiert.", about="Über diese Seite",
+        to_dark="Zum dunklen Modus wechseln", to_light="Zum hellen Modus wechseln", dark="Dunkler Modus", light="Heller Modus",
+        also="Auch berichtet von {list}", more_n="{n} weiteren", compare="{n} Schlagzeilen vergleichen",
+        status="{shown} von {total} Meldungen · {sources} Quellen · aktualisiert {time}", part="{a} von {b}", hidden="{n} ausgeblendet",
+        cmp_meta="{n} Redaktionen · {r} Regionen · älteste zuerst", cmp_meta_one="{n} Redaktionen · 1 Region · älteste zuerst",
+        first="Zuerst berichtet", empty="Keine passenden Meldungen. Versuche eine andere Region, ein anderes Suchwort oder zeige mehr Quellen.",
+        load_error="Die Nachrichten konnten nicht geladen werden. Gleich wird es erneut versucht.", show_more="Mehr Meldungen zeigen (noch {n})"),
+    "pt": words("Tudo|Global|Europa|América do Norte|América do Sul|África|Oriente Médio|Ásia|Oceania",
+        title="World News: notícias de todo o mundo",
+        tagline="As últimas manchetes de {n} redações em português, num só lugar",
+        description="As últimas manchetes de {n} redações em português, num só lugar. Filtre por região ou veículo; atualizado a cada 10 minutos.",
+        live="Ao vivo", lang_label="Idioma", filter_label="Filtrar notícias",
+        search_label="Pesquisar notícias", search_ph="Pesquisar notícias", loading="Carregando as últimas manchetes",
+        sources="Fontes", src_help="Desmarque um veículo para ocultar as notícias dele. Sua escolha fica salva neste dispositivo.",
+        show_all="Mostrar todas", hide_all="Ocultar todas", back_top="Voltar ao topo", cmp_title="Como cada redação noticiou",
+        copy_link="Copiar link", link_copied="Link copiado", copy_prompt="Copie este link:", close="Fechar",
+        footer="As manchetes levam aos veículos originais. Atualizado a cada 10 minutos.", about="Sobre este site",
+        to_dark="Mudar para o modo escuro", to_light="Mudar para o modo claro", dark="Modo escuro", light="Modo claro",
+        also="Também noticiado por {list}", more_n="mais {n}", compare="Comparar {n} manchetes",
+        status="{shown} de {total} notícias · {sources} fontes · atualizado às {time}", part="{a} de {b}", hidden="{n} ocultas",
+        cmp_meta="{n} redações · {r} regiões · da mais antiga para a mais recente", cmp_meta_one="{n} redações · 1 região · da mais antiga para a mais recente",
+        first="Primeiro a noticiar", empty="Nenhuma notícia encontrada. Tente outra região, outra palavra ou mostre mais fontes.",
+        load_error="Não foi possível carregar as notícias. Uma nova tentativa será feita em instantes.", show_more="Mostrar mais notícias (faltam {n})"),
+    "ar": words("الكل|عالمي|أوروبا|أمريكا الشمالية|أمريكا الجنوبية|أفريقيا|الشرق الأوسط|آسيا|أوقيانوسيا",
+        title="World News: عناوين الأخبار من كل القارات",
+        tagline="أحدث العناوين من {n} غرف أخبار باللغة العربية، في مكان واحد",
+        description="أحدث العناوين من {n} غرف أخبار باللغة العربية في مكان واحد. صنّف حسب المنطقة أو المصدر، ويُحدَّث كل 10 دقائق.",
+        live="مباشر", lang_label="اللغة", filter_label="تصفية الأخبار",
+        search_label="ابحث في الأخبار", search_ph="ابحث في الأخبار", loading="جارٍ تحميل أحدث العناوين",
+        sources="المصادر", src_help="أزل العلامة عن مصدر لإخفاء أخباره. يُحفظ اختيارك على هذا الجهاز.",
+        show_all="إظهار الكل", hide_all="إخفاء الكل", back_top="العودة إلى الأعلى", cmp_title="كيف نقلت كل وسيلة الخبر",
+        copy_link="نسخ الرابط", link_copied="تم نسخ الرابط", copy_prompt="انسخ هذا الرابط:", close="إغلاق",
+        footer="تنقلك العناوين إلى المصادر الأصلية. يُحدَّث كل 10 دقائق.", about="عن هذا الموقع",
+        to_dark="التبديل إلى الوضع الداكن", to_light="التبديل إلى الوضع الفاتح", dark="الوضع الداكن", light="الوضع الفاتح",
+        also="غطّاه أيضًا {list}", more_n="{n} آخرون", compare="قارن العناوين ({n})",
+        status="{shown} من {total} خبرًا · المصادر: {sources} · آخر تحديث {time}", part="{a} من {b}", hidden="مخفية: {n}",
+        cmp_meta="عدد المصادر: {n} · عدد المناطق: {r} · الأقدم أولًا", cmp_meta_one="عدد المصادر: {n} · عدد المناطق: 1 · الأقدم أولًا",
+        first="أول من نشر", empty="لا توجد أخبار مطابقة. جرّب منطقة أخرى أو كلمة بحث مختلفة أو أظهر مصادر أكثر.",
+        load_error="تعذّر تحميل الأخبار. ستُعاد المحاولة بعد قليل.", show_more="عرض المزيد من الأخبار (المتبقي {n})"),
+    "ru": words("Все|Мир|Европа|Северная Америка|Южная Америка|Африка|Ближний Восток|Азия|Океания",
+        title="World News: новости со всех континентов",
+        tagline="Свежие заголовки русскоязычных редакций ({n}) в одном месте",
+        description="Свежие заголовки русскоязычных редакций ({n}) в одном месте. Фильтр по региону и изданию, обновление каждые 10 минут.",
+        live="В эфире", lang_label="Язык", filter_label="Фильтр новостей",
+        search_label="Поиск новостей", search_ph="Поиск новостей", loading="Загружаем свежие заголовки",
+        sources="Источники", src_help="Снимите отметку с издания, чтобы скрыть его новости. Выбор сохраняется на этом устройстве.",
+        show_all="Показать все", hide_all="Скрыть все", back_top="Наверх", cmp_title="Как об этом сообщили разные издания",
+        copy_link="Копировать ссылку", link_copied="Ссылка скопирована", copy_prompt="Скопируйте ссылку:", close="Закрыть",
+        footer="Заголовки ведут на сайты изданий. Обновление каждые 10 минут.", about="О сайте",
+        to_dark="Включить тёмную тему", to_light="Включить светлую тему", dark="Тёмная тема", light="Светлая тема",
+        also="Также пишут: {list}", more_n="ещё {n}", compare="Сравнить заголовки ({n})",
+        status="Новостей: {shown} из {total} · источников: {sources} · обновлено в {time}", part="{a} из {b}", hidden="скрыто: {n}",
+        cmp_meta="Изданий: {n} · регионов: {r} · сначала ранние", cmp_meta_one="Изданий: {n} · регионов: 1 · сначала ранние",
+        first="Сообщили первыми", empty="Ничего не найдено. Выберите другой регион, другое слово или покажите больше источников.",
+        load_error="Не удалось загрузить новости. Скоро попробуем снова.", show_more="Показать ещё (осталось {n})"),
+    "zh": words("全部|全球|欧洲|北美|南美|非洲|中东|亚洲|大洋洲",
+        title="World News：来自各大洲的新闻头条",
+        tagline="汇集 {n} 家中文新闻机构的最新头条",
+        description="汇集 {n} 家中文新闻机构的最新头条。可按地区或媒体筛选，每 10 分钟更新一次。",
+        live="实时", lang_label="语言", filter_label="筛选新闻",
+        search_label="搜索新闻", search_ph="搜索新闻", loading="正在加载最新头条",
+        sources="来源", src_help="取消勾选某家媒体即可隐藏其新闻。你的选择会保存在此设备上。",
+        show_all="全部显示", hide_all="全部隐藏", back_top="回到顶部", cmp_title="各家媒体如何报道",
+        copy_link="复制链接", link_copied="链接已复制", copy_prompt="复制此链接：", close="关闭",
+        footer="头条链接至原始发布媒体。每 10 分钟更新一次。", about="关于本站",
+        to_dark="切换到深色模式", to_light="切换到浅色模式", dark="深色模式", light="浅色模式",
+        also="其他报道媒体：{list}", more_n="另外 {n} 家", compare="比较 {n} 条标题",
+        status="{shown} / {total} 条新闻 · {sources} 个来源 · 更新于 {time}", part="{a} / {b}", hidden="已隐藏 {n} 个",
+        cmp_meta="{n} 家媒体 · {r} 个地区 · 按时间先后", cmp_meta_one="{n} 家媒体 · 1 个地区 · 按时间先后",
+        first="最先报道", empty="没有符合条件的新闻。请换个地区、换个关键词，或显示更多来源。",
+        load_error="无法加载新闻，稍后将自动重试。", show_more="显示更多新闻（还有 {n} 条）"),
+    "hi": words("सभी|वैश्विक|यूरोप|उत्तरी अमेरिका|दक्षिण अमेरिका|अफ़्रीका|मध्य पूर्व|एशिया|ओशिनिया",
+        title="World News: हर महाद्वीप की सुर्खियाँ",
+        tagline="{n} हिंदी समाचार संस्थानों की ताज़ा सुर्खियाँ, एक ही जगह",
+        description="{n} हिंदी समाचार संस्थानों की ताज़ा सुर्खियाँ, एक ही जगह। क्षेत्र या स्रोत के अनुसार छाँटें, हर 10 मिनट में अपडेट।",
+        live="लाइव", lang_label="भाषा", filter_label="ख़बरें छाँटें",
+        search_label="ख़बरें खोजें", search_ph="ख़बरें खोजें", loading="ताज़ा सुर्खियाँ लोड हो रही हैं",
+        sources="स्रोत", src_help="किसी स्रोत की ख़बरें छिपाने के लिए उसका निशान हटाएँ। आपकी पसंद इसी डिवाइस पर सहेजी जाती है।",
+        show_all="सभी दिखाएँ", hide_all="सभी छिपाएँ", back_top="ऊपर जाएँ", cmp_title="किसने इसे कैसे बताया",
+        copy_link="लिंक कॉपी करें", link_copied="लिंक कॉपी हो गया", copy_prompt="यह लिंक कॉपी करें:", close="बंद करें",
+        footer="सुर्खियाँ मूल प्रकाशकों से जुड़ी हैं। हर 10 मिनट में अपडेट।", about="इस साइट के बारे में",
+        to_dark="डार्क मोड चालू करें", to_light="लाइट मोड चालू करें", dark="डार्क मोड", light="लाइट मोड",
+        also="इन्होंने भी कवर किया: {list}", more_n="{n} और", compare="{n} सुर्खियों की तुलना करें",
+        status="{total} में से {shown} ख़बरें · {sources} स्रोत · {time} पर अपडेट", part="{b} में से {a}", hidden="{n} छिपे हुए",
+        cmp_meta="{n} समाचार संस्थान · {r} क्षेत्र · सबसे पुरानी पहले", cmp_meta_one="{n} समाचार संस्थान · 1 क्षेत्र · सबसे पुरानी पहले",
+        first="सबसे पहले बताया", empty="कोई ख़बर नहीं मिली। कोई और क्षेत्र या शब्द आज़माएँ, या ज़्यादा स्रोत दिखाएँ।",
+        load_error="ख़बरें लोड नहीं हो सकीं। थोड़ी देर में फिर कोशिश होगी।", show_more="और ख़बरें दिखाएँ ({n} बाकी)"),
+    "tr": words("Tümü|Küresel|Avrupa|Kuzey Amerika|Güney Amerika|Afrika|Orta Doğu|Asya|Okyanusya",
+        title="World News: tüm kıtalardan manşetler",
+        tagline="{n} Türkçe haber kuruluşundan en son manşetler, tek bir yerde",
+        description="{n} Türkçe haber kuruluşundan en son manşetler, tek bir yerde. Bölgeye veya kaynağa göre filtreleyin; her 10 dakikada güncellenir.",
+        live="Canlı", lang_label="Dil", filter_label="Haberleri filtrele",
+        search_label="Haber ara", search_ph="Haber ara", loading="En son manşetler yükleniyor",
+        sources="Kaynaklar", src_help="Bir kaynağın haberlerini gizlemek için işaretini kaldırın. Seçiminiz bu cihazda saklanır.",
+        show_all="Tümünü göster", hide_all="Tümünü gizle", back_top="Başa dön", cmp_title="Her kaynak nasıl haber yaptı",
+        copy_link="Bağlantıyı kopyala", link_copied="Bağlantı kopyalandı", copy_prompt="Bu bağlantıyı kopyalayın:", close="Kapat",
+        footer="Manşetler orijinal yayıncılara bağlanır. Her 10 dakikada güncellenir.", about="Bu site hakkında",
+        to_dark="Koyu moda geç", to_light="Açık moda geç", dark="Koyu mod", light="Açık mod",
+        also="Bu haberi verenler: {list}", more_n="{n} kaynak daha", compare="{n} manşeti karşılaştır",
+        status="{total} haberden {shown} · {sources} kaynak · {time} itibarıyla güncel", part="{a}/{b}", hidden="{n} gizli",
+        cmp_meta="{n} haber kuruluşu · {r} bölge · en eskiden yeniye", cmp_meta_one="{n} haber kuruluşu · 1 bölge · en eskiden yeniye",
+        first="İlk haber veren", empty="Eşleşen haber yok. Başka bir bölge ya da kelime deneyin veya daha fazla kaynak gösterin.",
+        load_error="Haberler yüklenemedi. Birazdan yeniden denenecek.", show_more="Daha fazla haber göster ({n} kaldı)"),
+    "ja": words("すべて|国際|ヨーロッパ|北米|南米|アフリカ|中東|アジア|オセアニア",
+        title="World News：世界各地のニュース見出し",
+        tagline="日本語の報道機関 {n} 社の最新見出しをひとつの場所に",
+        description="日本語の報道機関 {n} 社の最新見出しをひとつの場所に。地域や媒体で絞り込めて、10 分ごとに更新されます。",
+        live="ライブ", lang_label="言語", filter_label="ニュースを絞り込む",
+        search_label="ニュースを検索", search_ph="ニュースを検索", loading="最新の見出しを読み込んでいます",
+        sources="媒体", src_help="チェックを外すと、その媒体のニュースが非表示になります。選択はこの端末に保存されます。",
+        show_all="すべて表示", hide_all="すべて非表示", back_top="ページの先頭へ", cmp_title="各媒体はどう伝えたか",
+        copy_link="リンクをコピー", link_copied="コピーしました", copy_prompt="このリンクをコピーしてください：", close="閉じる",
+        footer="見出しは元の配信元にリンクしています。10 分ごとに更新。", about="このサイトについて",
+        to_dark="ダークモードに切り替え", to_light="ライトモードに切り替え", dark="ダークモード", light="ライトモード",
+        also="ほかに報じた媒体：{list}", more_n="ほか {n} 社", compare="{n} 件の見出しを比較",
+        status="{total} 件中 {shown} 件 · 媒体 {sources} · {time} 更新", part="{b} 中 {a}", hidden="{n} 件非表示",
+        cmp_meta="{n} 媒体 · {r} 地域 · 古い順", cmp_meta_one="{n} 媒体 · 1 地域 · 古い順",
+        first="最初に報道", empty="該当するニュースがありません。別の地域やキーワードを試すか、表示する媒体を増やしてください。",
+        load_error="ニュースを読み込めませんでした。まもなく再試行します。", show_more="さらに表示（残り {n} 件）"),
+    "id": words("Semua|Global|Eropa|Amerika Utara|Amerika Selatan|Afrika|Timur Tengah|Asia|Oseania",
+        title="World News: berita utama dari seluruh benua",
+        tagline="Berita utama terbaru dari {n} redaksi berbahasa Indonesia, dalam satu tempat",
+        description="Berita utama terbaru dari {n} redaksi berbahasa Indonesia, dalam satu tempat. Saring menurut wilayah atau media, diperbarui setiap 10 menit.",
+        live="Langsung", lang_label="Bahasa", filter_label="Saring berita",
+        search_label="Cari berita", search_ph="Cari berita", loading="Memuat berita utama terbaru",
+        sources="Sumber", src_help="Hapus centang pada media untuk menyembunyikan beritanya. Pilihan Anda disimpan di perangkat ini.",
+        show_all="Tampilkan semua", hide_all="Sembunyikan semua", back_top="Kembali ke atas", cmp_title="Bagaimana tiap media memberitakannya",
+        copy_link="Salin tautan", link_copied="Tautan disalin", copy_prompt="Salin tautan ini:", close="Tutup",
+        footer="Judul berita mengarah ke penerbit aslinya. Diperbarui setiap 10 menit.", about="Tentang situs ini",
+        to_dark="Beralih ke mode gelap", to_light="Beralih ke mode terang", dark="Mode gelap", light="Mode terang",
+        also="Juga diberitakan oleh {list}", more_n="{n} lainnya", compare="Bandingkan {n} judul",
+        status="{shown} dari {total} berita · {sources} sumber · diperbarui {time}", part="{a} dari {b}", hidden="{n} disembunyikan",
+        cmp_meta="{n} redaksi · {r} wilayah · dari yang terlama", cmp_meta_one="{n} redaksi · 1 wilayah · dari yang terlama",
+        first="Pertama memberitakan", empty="Tidak ada berita yang cocok. Coba wilayah lain, kata lain, atau tampilkan lebih banyak sumber.",
+        load_error="Berita tidak dapat dimuat. Akan dicoba lagi sebentar lagi.", show_more="Tampilkan lebih banyak ({n} lagi)"),
+    "mk": words("Сите|Глобално|Европа|Северна Америка|Јужна Америка|Африка|Близок Исток|Азија|Океанија",
+        title="World News: наслови од сите континенти",
+        tagline="Најновите наслови од {n} македонски редакции, на едно место",
+        description="Најновите наслови од {n} македонски редакции, на едно место. Филтрирајте по регион или медиум, се ажурира на секои 10 минути.",
+        live="Во живо", lang_label="Јазик", filter_label="Филтрирај вести",
+        search_label="Пребарај вести", search_ph="Пребарај вести", loading="Се вчитуваат најновите наслови",
+        sources="Извори", src_help="Отштиклирајте медиум за да ги скриете неговите вести. Изборот се зачувува на овој уред.",
+        show_all="Прикажи ги сите", hide_all="Скриј ги сите", back_top="Назад на врвот", cmp_title="Како известија различните медиуми",
+        copy_link="Копирај линк", link_copied="Линкот е копиран", copy_prompt="Копирајте го линкот:", close="Затвори",
+        footer="Насловите водат до оригиналните медиуми. Се ажурира на секои 10 минути.", about="За страницата",
+        to_dark="Префрли на темен режим", to_light="Префрли на светол режим", dark="Темен режим", light="Светол режим",
+        also="Исто така објавија {list}", more_n="уште {n}", compare="Спореди наслови ({n})",
+        status="{shown} од {total} вести · извори: {sources} · ажурирано во {time}", part="{a} од {b}", hidden="скриени: {n}",
+        cmp_meta="Медиуми: {n} · региони: {r} · од најстарите", cmp_meta_one="Медиуми: {n} · региони: 1 · од најстарите",
+        first="Прв објави", empty="Нема вести што одговараат. Пробајте друг регион, друг збор или прикажете повеќе извори.",
+        load_error="Вестите не можеа да се вчитаат. Ќе се обиде повторно наскоро.", show_more="Прикажи повеќе вести (уште {n})"),
+}
+assert set(T) == set(LANGUAGES) and all(set(T[c]) == set(T["en"]) for c in T), "every language needs every phrase"
+
+cache = {"time": 0, "articles": [], "langs": {}}
 
 
 def clean(text):
@@ -264,12 +584,16 @@ after over into about amid against before during under up down out off new says 
 can may might more most just also how why what who whom when where which while all any some one two three
 first last year years day days week weeks month time live latest news report reports update updates video
 watch photos opinion analysis explainer explained us u s january february march april may june july august
-september october november december today quiz""".split())
+september october november december today quiz
+el la los las del por con una para que como sus les des une pour dans sur avec est qui aux par
+der die das den dem und von mit für ist auf ein eine bei nach aus wie
+os as um uma com não dos das nos pelo pela mais""".split())
 
 
 def key_words(title):
     """The important words of a headline, cut to 6 letters so "sentenced" and "sentences" match."""
-    words = re.findall(r"[a-z0-9]+", title.lower().replace("\u2019", "'").replace("'s ", " "))
+    # Letters of any alphabet count (é, ü, Cyrillic, Arabic...), so other languages group too.
+    words = re.findall(r"[^\W_]+", title.lower().replace("\u2019", "'").replace("'s ", " "))
     return {w[:6] for w in words
             if w not in STOP_WORDS and (len(w) > 2 or w.isdigit()) and not re.fullmatch(r"(19|20)[0-9][0-9]", w)}
 
@@ -316,6 +640,22 @@ def group_stories(articles):
     return stories
 
 
+def fill(text, code, path, alternates=True):
+    """Put one language's words and links into the page template."""
+    name, direction, feeds = LANGUAGES[code]
+    t = T[code]
+    links = "".join(f'<link rel="alternate" hreflang="{c}" href="{SITE}{lang_path(c)}">\n' for c in LANGUAGES)
+    links += f'<link rel="alternate" hreflang="x-default" href="{SITE}/">'
+    options = "".join(f'<option value="{c}" lang="{c}"{" selected" if c == code else ""}>{html.escape(v[0])}</option>'
+                      for c, v in LANGUAGES.items())
+    text = (text.replace("__LANG__", code).replace("__DIR__", direction).replace("__CANON__", SITE + path)
+            .replace("__ALTERNATES__", links if alternates else "").replace("__LANG_OPTIONS__", options)
+            .replace("__LANG_CODES__", json.dumps(list(LANGUAGES)))
+            .replace("__T_JSON__", json.dumps(t, ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__SITE__", SITE))
+    return re.sub(r"__T_([a-z_]+?)__", lambda m: html.escape(t[m.group(1)].replace("{n}", str(len(feeds)))), text)
+
+
 refresh_lock = threading.Lock()
 
 
@@ -324,16 +664,21 @@ def refresh_news():
     if not refresh_lock.acquire(blocking=False):
         return
     try:
-        print("Loading news from", len(FEEDS), "sources...")
-        with ThreadPoolExecutor(max_workers=16) as pool:
-            results = pool.map(fetch_feed, FEEDS)
-        articles = [a for feed_articles in results for a in feed_articles]
-        articles.sort(key=lambda a: a["time"], reverse=True)
-        stories = group_stories(articles)
-        data = json.dumps(stories)
-        # The page carries the news inside it, so stories show without a second request.
-        page = PAGE.replace("__SITE__", SITE).replace("__NEWS_DATA__", data.replace("</", "<\\/"))
-        cache.update(articles=stories, json=data.encode(), page=page.encode(), time=time.time())
+        print("Loading news from", len(ALL_FEEDS), "sources in", len(LANGUAGES), "languages...")
+        with ThreadPoolExecutor(max_workers=24) as pool:
+            results = list(pool.map(lambda item: fetch_feed(item[1]), ALL_FEEDS))
+        by_lang = {code: [] for code in LANGUAGES}
+        for (code, _), feed_articles in zip(ALL_FEEDS, results):
+            by_lang[code].extend(feed_articles)
+        langs = {}
+        for code, articles in by_lang.items():
+            articles.sort(key=lambda a: a["time"], reverse=True)
+            stories = group_stories(articles)
+            data = json.dumps(stories)
+            # The page carries the news inside it, so stories show without a second request.
+            page = fill(PAGE, code, lang_path(code)).replace("__NEWS_DATA__", data.replace("</", "<\\/"))
+            langs[code] = {"articles": stories, "json": data.encode(), "page": page.encode()}
+        cache.update(langs=langs, articles=langs["en"]["articles"], time=time.time())
     finally:
         refresh_lock.release()
 
@@ -350,11 +695,12 @@ def get_news():
 
 
 PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="__LANG__" dir="__DIR__"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>World News: headlines from every continent</title>
-<meta name="description" content="The latest world headlines from nearly 30 newsrooms on every continent, in one place. Filter by region or newsroom, updated every 10 minutes.">
-<link rel="canonical" href="__SITE__/">
+<title>__T_title__</title>
+<meta name="description" content="__T_description__">
+<link rel="canonical" href="__CANON__">
+__ALTERNATES__
 <meta name="theme-color" content="#faf8f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131312" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -362,13 +708,13 @@ PAGE = """<!doctype html>
 <link rel="manifest" href="/site.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="World News">
-<meta property="og:title" content="World News: headlines from every continent">
-<meta property="og:description" content="The latest headlines from nearly 30 newsrooms around the world, in one place.">
-<meta property="og:url" content="__SITE__/">
+<meta property="og:title" content="__T_title__">
+<meta property="og:description" content="__T_tagline__">
+<meta property="og:url" content="__CANON__">
 <meta property="og:image" content="__SITE__/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="World News: the latest headlines from nearly 30 newsrooms around the world">
+<meta property="og:image:alt" content="__T_tagline__">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -389,7 +735,7 @@ PAGE = """<!doctype html>
     :root:not([data-theme="light"]) { --paper:#131312; --surface:#1b1b1a; --ink:#ece9e2; --ink-2:#a8a59d; --rule:#2e2d2a;
             --accent:#ff5a5f; --accent-ink:#131312; --chip:#24231f; --ink-3:#8f897f; --edge:#6b6760; color-scheme:dark; }
   }
-  .theme { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; margin:-12px -12px -12px 0;
+  .theme { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; margin-block:-12px; margin-inline:0 -12px;
            border:0; border-radius:8px; background:transparent; color:var(--ink); cursor:pointer; touch-action:manipulation;
            transition:background-color 160ms var(--ease); }
   .theme:hover { background:var(--chip); }
@@ -398,6 +744,13 @@ PAGE = """<!doctype html>
   .is-dark .theme .sun { display:block; }
   .is-dark .theme .moon { display:none; }
   .right { display:inline-flex; align-items:center; gap:16px; }
+  .lang-pick { position:relative; display:inline-flex; align-items:center; }
+  .lang-pick .globe { position:absolute; inset-inline-start:8px; width:15px; height:15px; pointer-events:none; color:var(--ink-2); }
+  .lang-pick select { appearance:none; -webkit-appearance:none; min-height:32px; padding:0; padding-inline:30px 12px; border:1px solid var(--edge);
+    border-radius:8px; background:transparent; color:var(--ink); font:500 13px var(--sans); cursor:pointer; }
+  .lang-pick select:hover { border-color:var(--ink); }
+  .lang-pick select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .lang-pick option { background:var(--paper); color:var(--ink); }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; scroll-padding-top:96px; }
   body { margin:0; min-height:100dvh; background:var(--paper); color:var(--ink);
@@ -428,9 +781,9 @@ PAGE = """<!doctype html>
   .chip[aria-pressed="true"] { font-weight:700; background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
   .search { position:relative; flex:1 1 220px; min-width:200px; max-width:320px; }
   .search label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
-  .search svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); width:18px; height:18px;
+  .search svg { position:absolute; inset-inline-start:12px; top:50%; transform:translateY(-50%); width:18px; height:18px;
                 color:var(--ink-2); pointer-events:none; }
-  .search input { width:100%; min-height:44px; padding:0 16px 0 40px; border:1px solid var(--edge);
+  .search input { width:100%; min-height:44px; padding:0; padding-inline:40px 16px; border:1px solid var(--edge);
                   border-radius:10px; background:var(--surface); color:var(--ink); font:400 16px var(--sans); }
   .search input::placeholder { color:var(--ink-3); }
 
@@ -454,7 +807,7 @@ PAGE = """<!doctype html>
   .src-group legend { padding:0; margin-bottom:4px; font-size:14px; font-weight:700; color:var(--ink); }
   .src { display:flex; align-items:center; gap:12px; min-height:40px; font-size:15px; cursor:pointer; }
   .src input { width:18px; height:18px; margin:0; flex:none; accent-color:var(--accent); cursor:pointer; }
-  .src .n { margin-left:auto; font:400 13px var(--mono); color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  .src .n { margin-inline-start:auto; font:400 13px var(--mono); color:var(--ink-3); font-variant-numeric:tabular-nums; }
 
   /* Lead story */
   .lead { display:grid; grid-template-columns:1.4fr 1fr; gap:32px; padding:24px 0 32px;
@@ -506,7 +859,7 @@ PAGE = """<!doctype html>
   .cmp-row h3 { margin:6px 0 0; font:500 22px/1.25 var(--serif); }
   .cmp-row a:hover h3 { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:4px; }
   .cmp-row p { margin:8px 0 0; color:var(--ink-2); font-size:15px; line-height:1.5; }
-  .first { margin-left:8px; padding:2px 8px; border-radius:6px; background:var(--accent); color:#fff;
+  .first { margin-inline-start:8px; padding:2px 8px; border-radius:6px; background:var(--accent); color:#fff;
     font:700 11px var(--sans); letter-spacing:.04em; text-transform:uppercase; }
   .is-dark .first { color:#131312; }  /* dark text reads better on the brighter dark-mode red */
   .more-wrap { display:flex; justify-content:center; padding:0 0 64px; }
@@ -517,7 +870,7 @@ PAGE = """<!doctype html>
   .about-top { display:flex; justify-content:space-between; align-items:center; padding:16px 0; border-bottom:1px solid var(--ink); }
   .about-top .name { font:900 28px var(--serif); letter-spacing:-0.02em; text-decoration:none; }
   .about { max-width:720px; padding:48px 0 64px; }
-  .about h1 { text-align:left; font-size:clamp(40px, 6vw, 64px); margin:0 0 16px; }
+  .about h1 { text-align:start; font-size:clamp(40px, 6vw, 64px); margin:0 0 16px; }
   .about .lede { font:300 22px/1.45 var(--serif); color:var(--ink-2); margin:0 0 40px; }
   .about h2 { font-size:28px; font-weight:600; margin:40px 0 12px; }
   .about li { margin:8px 0; }
@@ -551,7 +904,7 @@ PAGE = """<!doctype html>
     .wrap { padding:0 16px; }
     .search { flex:1 1 100%; max-width:none; }
   }
-  .to-top { position:fixed; right:24px; bottom:24px; z-index:6; width:48px; height:48px; border-radius:12px;
+  .to-top { position:fixed; inset-inline-end:24px; bottom:24px; z-index:6; width:48px; height:48px; border-radius:12px;
             display:flex; align-items:center; justify-content:center; border:1px solid var(--edge);
             background:var(--surface); color:var(--ink); cursor:pointer; touch-action:manipulation;
             box-shadow:0 8px 24px rgba(0,0,0,.08); opacity:0; visibility:hidden; transform:translateY(8px);
@@ -560,7 +913,7 @@ PAGE = """<!doctype html>
   .to-top.show { opacity:1; visibility:visible; transform:none; }
   .to-top:hover { background:var(--chip); }
   .to-top svg { width:22px; height:22px; }
-  @media (max-width: 640px) { .to-top { right:16px; bottom:16px; } }
+  @media (max-width: 640px) { .to-top { inset-inline-end:16px; bottom:16px; } }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation:none !important; transition:none !important; }
   }
@@ -568,40 +921,53 @@ PAGE = """<!doctype html>
 <script>
   // Use the light/dark choice saved last time (before the page draws, so it doesn't flash).
   try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+  // Language: on the front page, go to the language picked before, or else the browser's language if the site has it.
+  try {
+    const codes = __LANG_CODES__;
+    if (location.pathname === "/" && location.hash.indexOf("#compare-") !== 0) {
+      let want = localStorage.getItem("lang");
+      if (!want) want = (navigator.languages || [navigator.language]).map(l => String(l).slice(0, 2).toLowerCase()).find(l => codes.indexOf(l) >= 0);
+      if (want && want !== "en" && codes.indexOf(want) >= 0) location.replace("/" + want + "/");
+    }
+  } catch (e) {}
 </script>
 </head>
 <body>
 <header class="masthead"><div class="wrap">
   <div class="dateline"><span id="today"></span><span class="right">
-    <span class="live"><span class="dot" aria-hidden="true"></span>Live from every continent</span>
+    <span class="live"><span class="dot" aria-hidden="true"></span>__T_live__</span>
+    <span class="lang-pick">
+      <svg class="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+      <select id="lang" aria-label="__T_lang_label__">__LANG_OPTIONS__</select>
+    </span>
     <button class="theme" id="theme" type="button" aria-label="Switch to dark mode">
       <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
       <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
     </button>
   </span></div>
   <h1>World News</h1>
-  <p class="tagline">The latest headlines from nearly 30 newsrooms around the world, in one place</p>
+  <p class="tagline">__T_tagline__</p>
 </div></header>
 
-<nav class="bar" aria-label="Filter stories"><div class="wrap">
+<nav class="bar" aria-label="__T_filter_label__"><div class="wrap">
   <div class="chips" id="chips"></div>
   <div class="search">
-    <label for="q">Search news</label>
+    <label for="q">__T_search_label__</label>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input id="q" type="search" placeholder="Search stories" autocomplete="off">
+    <input id="q" type="search" placeholder="__T_search_ph__" autocomplete="off">
   </div>
 </div></nav>
 
 <main class="wrap">
   <div class="toolbar">
-    <div class="status" id="status" aria-live="polite">Loading the latest headlines</div>
-    <button class="src-btn" id="srcBtn" type="button" aria-expanded="false" aria-controls="srcPanel">Sources<span class="count" id="srcCount"></span>
+    <div class="status" id="status" aria-live="polite">__T_loading__</div>
+    <button class="src-btn" id="srcBtn" type="button" aria-expanded="false" aria-controls="srcPanel">__T_sources__<span class="count" id="srcCount"></span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </button>
   </div>
   <div class="src-panel" id="srcPanel" hidden>
-    <div class="src-head"><span>Untick a newsroom to hide its stories. Your choice is saved on this device.</span>
-      <span class="src-actions"><button class="small-btn" id="srcAll" type="button">Show all</button><button class="small-btn" id="srcNone" type="button">Hide all</button></span></div>
+    <div class="src-head"><span>__T_src_help__</span>
+      <span class="src-actions"><button class="small-btn" id="srcAll" type="button">__T_show_all__</button><button class="small-btn" id="srcNone" type="button">__T_hide_all__</button></span></div>
     <div class="src-groups" id="srcList"></div>
   </div>
   <section id="lead"></section>
@@ -609,36 +975,46 @@ PAGE = """<!doctype html>
   <div class="more-wrap"><button class="src-btn more" id="more" type="button" hidden>Show more stories</button></div>
 </main>
 
-<button class="to-top" id="toTop" type="button" aria-label="Back to top" title="Back to top">
+<button class="to-top" id="toTop" type="button" aria-label="__T_back_top__" title="__T_back_top__">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
 </button>
 
 <dialog class="cmp" id="compare" aria-labelledby="cmpTitle">
   <div class="cmp-head">
     <div>
-      <h2 id="cmpTitle">How the world reported it</h2>
+      <h2 id="cmpTitle">__T_cmp_title__</h2>
       <div class="cmp-meta" id="cmpMeta"></div>
     </div>
     <div class="cmp-actions">
-      <button class="src-btn" id="cmpCopy" type="button">Copy link</button>
-      <button class="src-btn cmp-x" id="cmpClose" type="button" aria-label="Close">Close</button>
+      <button class="src-btn" id="cmpCopy" type="button">__T_copy_link__</button>
+      <button class="src-btn cmp-x" id="cmpClose" type="button" aria-label="__T_close__">__T_close__</button>
     </div>
   </div>
   <ol class="cmp-list" id="cmpList"></ol>
 </dialog>
 
-<footer><div class="wrap foot">Headlines link to the original publishers. Updated every 10 minutes.<a href="/about">About this site</a></div></footer>
+<footer><div class="wrap foot">__T_footer__<a href="/about">__T_about__</a></div></footer>
 
+<script>window.LANG = "__LANG__"; window.T = __T_JSON__;</script>
 <script>window.NEWS = __NEWS_DATA__;</script>
 <script>
+// The site's words in the chosen language (window.T), with {name} spots filled in.
+function fmt(text, values) { return String(text).replace(/[{]([a-z]+)[}]/g, (m, k) => values[k]); }
+function regionName(r) { return T.regions[r] || r; }
+document.getElementById("lang").addEventListener("change", e => {
+  const code = e.target.value;
+  try { localStorage.setItem("lang", code); } catch (err) {}
+  location.href = code === "en" ? "/" : "/" + code + "/";
+});
+
 // Light/dark toggle: remembers the choice; without one, follows the device setting.
 const root = document.documentElement, themeBtn = document.getElementById("theme");
 const deviceDark = window.matchMedia("(prefers-color-scheme: dark)");
 function showTheme() {
   const dark = root.dataset.theme ? root.dataset.theme === "dark" : deviceDark.matches;
   root.classList.toggle("is-dark", dark);
-  themeBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
-  themeBtn.title = dark ? "Light mode" : "Dark mode";
+  themeBtn.setAttribute("aria-label", dark ? T.to_light : T.to_dark);
+  themeBtn.title = dark ? T.light : T.dark;
 }
 themeBtn.addEventListener("click", () => {
   root.dataset.theme = root.classList.contains("is-dark") ? "light" : "dark";
@@ -665,15 +1041,16 @@ function drawSources() {
   const groups = {};
   everything().forEach(a => { const g = groups[a.region] = groups[a.region] || {}; g[a.source] = (g[a.source] || 0) + 1; });
   srcList.innerHTML = REGIONS.filter(r => groups[r]).map(r =>
-    '<fieldset class="src-group"><legend>' + r + '</legend>' + Object.keys(groups[r]).sort().map(s =>
+    '<fieldset class="src-group"><legend>' + esc(regionName(r)) + '</legend>' + Object.keys(groups[r]).sort().map(s =>
       '<label class="src"><input type="checkbox" value="' + esc(s) + '"' + (hidden.has(s) ? "" : " checked") + '>' +
       '<span>' + esc(s) + '</span><span class="n">' + groups[r][s] + '</span></label>').join("") + '</fieldset>').join("");
   showCount();
+  drawChips();
 }
 function showCount() {
   srcList.querySelectorAll("input").forEach(c => { c.checked = !hidden.has(c.value); });
   const off = [...new Set(everything().map(a => a.source))].filter(s => hidden.has(s)).length;
-  document.getElementById("srcCount").textContent = off ? " · " + off + " hidden" : "";
+  document.getElementById("srcCount").textContent = off ? " · " + fmt(T.hidden, { n: off }) : "";
 }
 function openSources(open) {
   srcPanel.hidden = !open;
@@ -708,10 +1085,10 @@ function alsoLine(a) {
   const links = a.others.slice(0, 4).map(m =>
     '<a href="' + esc(m.link) + '" target="_blank" rel="noopener" title="' + esc(m.title) + '">' + esc(m.source) + '</a>');
   const extra = a.others.length - links.length;
-  const list = extra > 0 ? links.join(", ") + " and " + extra + " more"
-    : links.length > 1 ? links.slice(0, -1).join(", ") + " and " + links[links.length - 1] : links[0];
-  return '<div class="also">Also covered by ' + list +
-    '<button class="compare-btn" type="button" data-key="' + esc(a.key) + '">Compare ' + (a.others.length + 1) + ' headlines</button></div>';
+  if (extra > 0) links.push(fmt(T.more_n, { n: extra }));
+  const list = new Intl.ListFormat(LANG, { type: "conjunction" }).format(links);  // "A, B and C" in each language
+  return '<div class="also">' + fmt(T.also, { list: list }) +
+    '<button class="compare-btn" type="button" data-key="' + esc(a.key) + '">' + esc(fmt(T.compare, { n: a.others.length + 1 })) + '</button></div>';
 }
 
 // --- Compare: every newsroom's headline for one story, side by side ---
@@ -727,15 +1104,15 @@ function openCompare(story, opener) {
   if (versions.length < 2) return;
   const regions = new Set(versions.map(m => m.region));
   document.getElementById("cmpMeta").textContent =
-    versions.length + " newsrooms · " + regions.size + (regions.size === 1 ? " region" : " regions") + " · oldest first";
+    fmt(regions.size === 1 ? T.cmp_meta_one : T.cmp_meta, { n: versions.length, r: regions.size });
   document.getElementById("cmpList").innerHTML = versions.map((m, i) =>
     '<li class="cmp-row">' +
-      '<div class="kicker"><b>' + esc(m.source) + '</b> · ' + esc(m.region) + ' · ' + ago(m.time) +
-        (i === 0 ? '<span class="first">First to report</span>' : '') + '</div>' +
+      '<div class="kicker"><b>' + esc(m.source) + '</b> · ' + esc(regionName(m.region)) + ' · ' + ago(m.time) +
+        (i === 0 ? '<span class="first">' + esc(T.first) + '</span>' : '') + '</div>' +
       '<a href="' + esc(m.link) + '" target="_blank" rel="noopener"><h3>' + esc(m.title) + '</h3></a>' +
       (m.summary ? '<p>' + esc(m.summary) + '</p>' : '') +
     '</li>').join("");
-  document.getElementById("cmpCopy").textContent = "Copy link";
+  document.getElementById("cmpCopy").textContent = T.copy_link;
   cmp.dataset.id = storyId(story.link);
   history.replaceState(null, "", "#compare-" + cmp.dataset.id);
   cmp.opener = opener || null;
@@ -754,9 +1131,9 @@ cmp.addEventListener("close", () => {
   if (cmp.opener && document.contains(cmp.opener)) cmp.opener.focus();
 });
 document.getElementById("cmpCopy").addEventListener("click", async e => {
-  const url = location.origin + "/#compare-" + cmp.dataset.id;
-  try { await navigator.clipboard.writeText(url); e.target.textContent = "Link copied"; }
-  catch (err) { prompt("Copy this link:", url); }
+  const url = location.origin + location.pathname + "#compare-" + cmp.dataset.id;
+  try { await navigator.clipboard.writeText(url); e.target.textContent = T.link_copied; }
+  catch (err) { prompt(T.copy_prompt, url); }
 });
 function openFromLink() {  // a shared link like /#compare-abc12 opens that comparison
   const m = location.hash.match(/^#compare-([a-z0-9]+)$/);
@@ -767,12 +1144,13 @@ function openFromLink() {  // a shared link like /#compare-abc12 opens that comp
 window.addEventListener("hashchange", openFromLink);  // a compare link opened while the site is already showing
 
 function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+const RTF = new Intl.RelativeTimeFormat(LANG, { numeric: "always", style: "short" });  // "2 h ago" in each language
 function ago(t) {
   if (!t) return "";
   const m = Math.round((Date.now()/1000 - t) / 60);
-  if (m < 60) return Math.max(m, 1) + " min ago";
-  if (m < 1440) return Math.round(m/60) + " h ago";
-  return Math.round(m/1440) + " d ago";
+  if (m < 60) return RTF.format(-Math.max(m, 1), "minute");
+  if (m < 1440) return RTF.format(-Math.round(m/60), "hour");
+  return RTF.format(-Math.round(m/1440), "day");
 }
 function pic(a, minWidth) {
   if (!a.image || a.image.indexOf("https://") !== 0) return "";
@@ -783,15 +1161,19 @@ function pic(a, minWidth) {
 function kicker(a) {
   const fresh = a.time && Date.now()/1000 - a.time < 3600;  // the red live dot marks stories from the last hour
   return '<div class="kicker">' + (fresh ? '<span class="dot" aria-hidden="true"></span>' : '') +
-    '<b>' + esc(a.source) + '</b> · ' + esc(a.region) + ' · ' + ago(a.time) + '</div>';
+    '<b>' + esc(a.source) + '</b> · ' + esc(regionName(a.region)) + ' · ' + ago(a.time) + '</div>';
 }
 
 document.getElementById("today").textContent =
-  new Date().toLocaleDateString(undefined, { weekday:"long", year:"numeric", month:"long", day:"numeric" });
+  new Date().toLocaleDateString(LANG, { weekday:"long", year:"numeric", month:"long", day:"numeric" });
 
 const chips = document.getElementById("chips");
-chips.innerHTML = REGIONS.map(r =>
-  '<button class="chip" type="button" data-r="' + r + '" aria-pressed="' + (r === region) + '">' + r + '</button>').join("");
+function drawChips() {  // only regions that have stories in this language get a button
+  const have = new Set(everything().map(a => a.region));
+  chips.innerHTML = REGIONS.filter(r => r === "All" || have.has(r) || r === region).map(r =>
+    '<button class="chip" type="button" data-r="' + r + '" aria-pressed="' + (r === region) + '">' + esc(regionName(r)) + '</button>').join("");
+}
+drawChips();
 chips.addEventListener("click", e => {
   const b = e.target.closest(".chip"); if (!b) return;
   region = b.dataset.r;
@@ -815,7 +1197,7 @@ function card(a, i) {
 function showMoreButton() {
   const left = rest.length - limit;
   moreBtn.hidden = left <= 0;
-  moreBtn.textContent = "Show more stories (" + left + " left)";
+  moreBtn.textContent = fmt(T.show_more, { n: left });
 }
 moreBtn.addEventListener("click", () => {
   const start = limit;
@@ -842,23 +1224,23 @@ function draw() {
     '<p>' + esc(lead.summary) + '</p>' + alsoLine(lead) + '</div></article>' : "";
 
   document.getElementById("list").innerHTML = rest.length ? rest.slice(0, limit).map(card).join("")
-    : (lead ? "" : '<div class="empty">No stories match. Try another region, a different search word, or show more sources.</div>');
+    : (lead ? "" : '<div class="empty">' + esc(T.empty) + '</div>');
 
   const all = [...new Set(everything().map(a => a.source))], on = all.filter(s => !hidden.has(s)).length;
-  document.getElementById("status").textContent =
-    shown.length + " of " + news.length + " stories · " + (on < all.length ? on + " of " : "") + all.length + " sources · updated " +
-    new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
+  document.getElementById("status").textContent = fmt(T.status, {
+    shown: shown.length, total: news.length, sources: on < all.length ? fmt(T.part, { a: on, b: all.length }) : all.length,
+    time: new Date().toLocaleTimeString(LANG, { hour:"2-digit", minute:"2-digit" }) });
   showMoreButton();
 }
 
 async function load() {
   try {
-    const res = await fetch("/api/news");
+    const res = await fetch("/api/news?lang=" + LANG);
     news = await res.json();
     drawSources();
     draw();
   } catch (e) {
-    document.getElementById("status").textContent = "Could not load the news. It will try again in a moment.";
+    document.getElementById("status").textContent = T.load_error;
     setTimeout(load, 15000);
   }
 }
@@ -887,8 +1269,7 @@ FILES = {
     "/robots.txt": (f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n".encode(), "text/plain; charset=utf-8"),
     "/sitemap.xml": (f'''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>{SITE}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>
-  <url><loc>{SITE}/about</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+{"".join(f"  <url><loc>{SITE}{lang_path(c)}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>{chr(10)}" for c in LANGUAGES)}  <url><loc>{SITE}/about</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 </urlset>
 '''.encode(), "application/xml"),
     "/site.webmanifest": (json.dumps({
@@ -906,7 +1287,16 @@ NOT_FOUND = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="
 
 
 # --- The About page: what the site is, how it works, and every newsroom ---
-HOMEPAGES = {"BBC World": "https://www.bbc.com/news/world"}  # feed addresses that aren't the website
+HOMEPAGES = {  # feed addresses that aren't the website
+    "BBC World": "https://www.bbc.com/news/world", "BBC Mundo": "https://www.bbc.com/mundo",
+    "BBC Afrique": "https://www.bbc.com/afrique", "BBC News Brasil": "https://www.bbc.com/portuguese",
+    "BBC عربي": "https://www.bbc.com/arabic", "BBC Русская служба": "https://www.bbc.com/russian",
+    "BBC 中文": "https://www.bbc.com/zhongwen/simp", "BBC हिंदी": "https://www.bbc.com/hindi",
+    "BBC Türkçe": "https://www.bbc.com/turkce", "BBC 日本語": "https://www.bbc.com/japanese",
+    "BBC Indonesia": "https://www.bbc.com/indonesia", "NDTV इंडिया": "https://ndtv.in",
+    "Público": "https://www.publico.pt", "Die Zeit": "https://www.zeit.de", "लाइव हिन्दुस्तान": "https://www.livehindustan.com",
+    "El País": "https://elpais.com", "NHK": "https://www3.nhk.or.jp/news/",
+}
 
 
 def homepage(name, feed_url):
@@ -918,9 +1308,8 @@ def homepage(name, feed_url):
 
 
 def about_page():
-    head = PAGE[:PAGE.index("</head>")]
-    head = head.replace("<title>World News: headlines from every continent</title>", "<title>About · World News</title>")
-    head = head.replace('<link rel="canonical" href="__SITE__/">', '<link rel="canonical" href="__SITE__/about">').replace("__SITE__", SITE)
+    head = fill(PAGE[:PAGE.index("</head>")], "en", "/about", alternates=False)
+    head = head.replace(f"<title>{html.escape(T['en']['title'])}</title>", "<title>About · World News</title>")
     regions = {}
     for name, region, url in FEEDS:
         regions.setdefault(region, []).append(
@@ -928,12 +1317,16 @@ def about_page():
     order = ["Global", "Europe", "North America", "South America", "Africa", "Middle East", "Asia", "Oceania"]
     lists = "".join(f"<div><h3>{r}</h3><ul>{''.join(regions[r])}</ul></div>" for r in order if r in regions)
     backups = ", ".join(sorted(BACKUP))
+    other = "".join(
+        f'<div><h3 lang="{c}">{html.escape(LANGUAGES[c][0])}</h3><ul lang="{c}">' + "".join(
+            f'<li><a href="{html.escape(homepage(n, u))}" target="_blank" rel="noopener">{html.escape(n)}</a></li>' for n, _, u in LANGUAGES[c][2])
+        + "</ul></div>" for c in LANGUAGES if c != "en")
     return f"""{head}</head>
 <body>
 <header class="wrap about-top"><a class="name" href="/">World News</a><a href="/">Latest headlines</a></header>
 <main class="wrap"><article class="about">
   <h1>About World News</h1>
-  <p class="lede">World News puts the latest headlines from {len(FEEDS)} newsrooms on every continent on one page,
+  <p class="lede">World News puts the latest headlines from {len(FEEDS)} newsrooms on every continent on one page, in {len(LANGUAGES)} languages,
   so you can see what the world is reporting without visiting each site.</p>
 
   <h2>How it works</h2>
@@ -953,6 +1346,10 @@ def about_page():
 
   <h2>The newsrooms</h2>
   <div class="regions">{lists}</div>
+
+  <h2>Newsrooms in other languages</h2>
+  <p>Pick a language at the top of the front page to read news written in it, by newsrooms that publish in that language.</p>
+  <div class="regions">{other}</div>
 </article></main>
 <footer><div class="wrap foot">Headlines link to the original publishers. Updated every 10 minutes.<a href="/">Back to the headlines</a></div></footer>
 </body></html>""".encode()
@@ -969,17 +1366,24 @@ def health():
     problems = []
     if age > 30:
         problems.append(f"news is {age:.0f} minutes old")
-    if len(failed) > 8:
-        problems.append(f"{len(failed)} of {len(FEEDS)} feeds are failing")
+    if len(failed) > len(ALL_FEEDS) // 4:
+        problems.append(f"{len(failed)} of {len(ALL_FEEDS)} feeds are failing")
     report = {
         "status": "problem" if problems else "ok",
         "problems": problems,
-        "stories": len(cache["articles"]),
-        "feeds_ok": len(FEEDS) - len(failed),
+        "stories": {code: len(c["articles"]) for code, c in cache["langs"].items()},
+        "feeds_ok": len(ALL_FEEDS) - len(failed),
         "feeds_failing": failed,
         "news_age_minutes": round(age, 1),
     }
     return (503 if problems else 200), json.dumps(report, indent=1).encode()
+
+
+# Each language has its own address: / is English, /es/ is Spanish, and so on.
+PAGE_PATHS = {"/index.html": "en"}
+for _code in LANGUAGES:
+    PAGE_PATHS[lang_path(_code)] = _code
+    PAGE_PATHS[lang_path(_code).rstrip("/") or "/"] = _code
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -995,14 +1399,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        path = self.path.split("?")[0].split("#")[0]
+        path, _, query = self.path.partition("?")
+        path = path.split("#")[0]
         status, cache_for = 200, 60
         if path in FILES:
             body, content_type = FILES[path]
             cache_for = 86400  # icons and pictures rarely change: browsers may keep them for a day
         elif path == "/api/news":
+            code = urllib.parse.parse_qs(query).get("lang", ["en"])[0]
             get_news()
-            body = cache["json"]
+            body = cache["langs"][code if code in LANGUAGES else "en"]["json"]
             content_type = "application/json"
         elif path == "/health":
             status, body = health()
@@ -1013,9 +1419,9 @@ class Handler(BaseHTTPRequestHandler):
             content_type = "application/json"
         elif path in ("/about", "/about/"):
             body, content_type, cache_for = ABOUT, "text/html; charset=utf-8", 3600
-        elif path in ("/", "/index.html"):
+        elif path in PAGE_PATHS:
             get_news()
-            body = cache["page"]
+            body = cache["langs"][PAGE_PATHS[path]]["page"]
             content_type = "text/html; charset=utf-8"
         else:
             status, body, content_type, cache_for = 404, NOT_FOUND, "text/html; charset=utf-8", 0
@@ -1034,6 +1440,8 @@ if __name__ == "__main__":
     # Online hosts (like Render) tell us which port to use with PORT.
     # On your own PC it falls back to 8000.
     port = int(os.environ.get("PORT", 8000))
+    # Some consoles (like Windows) can't show every alphabet; show a stand-in instead of crashing.
+    sys.stdout.reconfigure(errors="replace")
     threading.Thread(target=refresh_news, daemon=True).start()  # have news ready before the first visitor
     print(f"World News is running! Open http://localhost:{port}")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
