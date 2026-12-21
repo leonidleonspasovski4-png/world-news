@@ -54,6 +54,9 @@ FEEDS = [
 CACHE_SECONDS = 600  # refresh news every 10 minutes
 # The site's public address, used in share previews and for search engines.
 SITE = os.environ.get("SITE_URL", "https://world-news-l7tf.onrender.com").rstrip("/")
+# Visitor counter: the GoatCounter account name (https://<name>.goatcounter.com). Empty means no counter.
+# GoatCounter counts page views without cookies and without following people around.
+GOATCOUNTER = os.environ.get("GOATCOUNTER", "worldnews-news")
 # --- Languages: each one has its own newsrooms that really write in that language ---
 # code: (name in that language, text direction, newsrooms as (name, region, feed address))
 LANGUAGES = {
@@ -661,7 +664,11 @@ def fill(text, code, path, alternates=True, nonce=""):
     links += f'<link rel="alternate" hreflang="x-default" href="{SITE}/">'
     options = "".join(f'<option value="{c}" lang="{c}"{" selected" if c == code else ""}>{html.escape(v[0])}</option>'
                       for c, v in LANGUAGES.items())
-    text = (text.replace("__LANG__", code).replace("__DIR__", direction).replace("__CANON__", SITE + path)
+    counter = ""
+    if GOATCOUNTER:
+        counter = (f'<script nonce="{nonce}" data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" '
+                   'async src="https://gc.zgo.at/count.js"></script>')
+    text = (text.replace("__COUNTER__", counter).replace("__LANG__", code).replace("__DIR__", direction).replace("__CANON__", SITE + path)
             .replace("__ALTERNATES__", links if alternates else "").replace("__LANG_OPTIONS__", options)
             .replace("__LANG_CODES__", json.dumps(list(LANGUAGES)))
             .replace("__T_JSON__", json.dumps(t, ensure_ascii=False).replace("<", "\\u003c")).replace("__NONCE__", nonce)
@@ -720,6 +727,7 @@ __ALTERNATES__
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
+__COUNTER__
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="World News">
 <meta property="og:title" content="__T_title__">
@@ -1382,7 +1390,8 @@ def about_page():
 
   <h2>Your choices and privacy</h2>
   <ul>
-    <li>There are no accounts, no ads and no tracking.</li>
+    <li>There are no accounts and no ads. A privacy-friendly counter (GoatCounter) counts page views
+    without cookies and without following anyone across sites, so we know how many people visit.</li>
     <li>Light or dark mode and the newsrooms you hide are saved only in your own browser.</li>
     <li>Fonts load from Google Fonts, and pictures load straight from each publisher's site.</li>
   </ul>
@@ -1442,10 +1451,12 @@ SAFE_HEADERS = {
 
 def page_policy(nonce):
     """Content Security Policy: only our own scripts (with the page's nonce) may run; pictures may come from any https site."""
+    counter = f" https://{GOATCOUNTER}.goatcounter.com" if GOATCOUNTER else ""
     return ("default-src 'none'; "
-            f"script-src 'nonce-{nonce}'; "
+            f"script-src 'nonce-{nonce}'" + (" https://gc.zgo.at" if GOATCOUNTER else "") + "; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; manifest-src 'self'; "
+            "font-src https://fonts.gstatic.com; img-src 'self' https: data:; "
+            f"connect-src 'self'{counter}; manifest-src 'self'; "
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'")
 
 
