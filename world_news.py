@@ -51,6 +51,7 @@ FEEDS = [
     ("The National (UAE)", "Middle East", "https://www.thenationalnews.com/arc/outboundfeeds/rss/?outputType=xml"),
 ]
 
+FIRST_STORIES = 100  # how many stories travel inside the page (it shows 90 at first)
 CACHE_SECONDS = 600  # refresh news every 10 minutes
 # The site's public address, used in share previews and for search engines.
 SITE = os.environ.get("SITE_URL", "https://world-news-l7tf.onrender.com").rstrip("/")
@@ -660,6 +661,28 @@ def group_stories(articles):
     return stories
 
 
+FONTS_URL = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..900&family=Schibsted+Grotesk:wght@400..800&family=IBM+Plex+Mono:wght@400;500&display=swap"
+
+
+def load_fonts():
+    """Google's list of font files, put inside the page so visitors don't wait for one more site before seeing it."""
+    if not cache.get("fonts"):
+        try:
+            request = urllib.request.Request(FONTS_URL, headers=HEADERS)
+            with urllib.request.urlopen(request, timeout=10) as response:
+                css = response.read(200_000).decode()
+            if "@font-face" in css and "<" not in css:  # only use it if it really is a font list
+                # The headline and text fonts are needed at once, so start loading them early.
+                first = re.findall(r"/[*] latin [*]/[^}]*?'(?:Fraunces|Schibsted Grotesk)'[^}]*?url[(](https://fonts[.]gstatic[.]com/[^)]+)[)]", css)
+                cache["fonts"] = "".join(f'<link rel="preload" as="font" type="font/woff2" href="{u}" crossorigin>\n' for u in first) + f"<style>{css}</style>"
+        except Exception as e:
+            print("Could not load the font list, linking to it instead:", e)
+
+
+def font_link():
+    return cache.get("fonts") or f'<link href="{html.escape(FONTS_URL)}" rel="stylesheet">'
+
+
 def fill(text, code, path, nonce="", page=""):
     """Put one language's words and links into the page template. page="about" links to the other languages' About pages."""
     name, direction, feeds = LANGUAGES[code]
@@ -676,7 +699,7 @@ def fill(text, code, path, nonce="", page=""):
             .replace("__ALTERNATES__", links).replace("__LANG_OPTIONS__", options)
             .replace("__LANG_CODES__", json.dumps(list(LANGUAGES)))
             .replace("__T_JSON__", json.dumps(t, ensure_ascii=False).replace("<", "\\u003c")).replace("__NONCE__", nonce)
-            .replace("__SITE__", SITE).replace("__ABOUT__", about_path(code)))
+            .replace("__SITE__", SITE).replace("__FONTS__", font_link()).replace("__ABOUT__", about_path(code)))
     return re.sub(r"__T_([a-z_]+?)__", lambda m: html.escape(t[m.group(1)].replace("{n}", str(len(feeds)))), text)
 
 
@@ -695,13 +718,21 @@ def refresh_news():
         for (code, _), feed_articles in zip(ALL_FEEDS, results):
             by_lang[code].extend(feed_articles)
         langs = {}
+        load_fonts()
         for code, articles in by_lang.items():
             articles.sort(key=lambda a: a["time"], reverse=True)
             stories = group_stories(articles)
-            data = json.dumps(stories)
-            # The page carries the news inside it, so stories show without a second request.
+            data = json.dumps(stories, ensure_ascii=False, separators=(",", ":"))
+            # The page carries the first stories inside it, so they show at once; it fetches the rest right after.
+            # Shared stories further down come along too, for "Most covered today".
+            shared = sorted((s for s in stories[FIRST_STORIES:] if s["also"]), key=lambda s: -len(s["also"]))[:10]
+            keep = {id(s) for s in stories[:FIRST_STORIES] + shared}
+            everyone = [v for s in stories for v in [s] + s["also"]]
+            first = {"stories": [s for s in stories if id(s) in keep], "total": len(stories),
+                     "regions": sorted({v["region"] for v in everyone}), "sources": len({v["source"] for v in everyone})}
+            first = json.dumps(first, ensure_ascii=False, separators=(",", ":"))
             nonce = secrets.token_urlsafe(16)  # only scripts carrying this code may run on the page
-            page = fill(PAGE, code, lang_path(code), nonce=nonce).replace("__NEWS_DATA__", data.replace("<", "\\u003c"))
+            page = fill(PAGE, code, lang_path(code), nonce=nonce).replace("__NEWS_DATA__", first.replace("<", "\\u003c"))
             langs[code] = {"articles": stories, "json": data.encode(), "page": page.encode(), "nonce": nonce}
         cache.update(langs=langs, articles=langs["en"]["articles"], time=time.time())
     finally:
@@ -744,7 +775,7 @@ __COUNTER__
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..900&family=Schibsted+Grotesk:wght@400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+__FONTS__
 <style>
   :root {
     --paper:#faf8f3; --surface:#ffffff; --ink:#111111; --ink-2:#4a4a4a; --rule:#dedad0;
@@ -784,6 +815,8 @@ __COUNTER__
   a { color:inherit; text-decoration:none; }
   :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .wrap { max-width:1240px; margin:0 auto; padding:0 24px; }
+
+  .wait .bar, .wait main, .wait footer { visibility:hidden; }
 
   /* Masthead */
   .masthead { border-bottom:1px solid var(--ink); }
@@ -997,6 +1030,11 @@ __COUNTER__
   <p class="tagline">__T_tagline__</p>
 </div></header>
 
+<script nonce="__NONCE__">
+  // Keep the unfinished parts invisible until the stories are drawn, so nothing jumps around (5 seconds at most).
+  document.documentElement.classList.add("wait");
+  setTimeout(() => document.documentElement.classList.remove("wait"), 5000);
+</script>
 <nav class="bar" aria-label="__T_filter_label__"><div class="wrap">
   <div class="chips" id="chips"></div>
   <div class="search">
@@ -1118,6 +1156,7 @@ document.getElementById("srcNone").addEventListener("click", () => {
 
 const REGIONS =["All","Global","Europe","North America","South America","Africa","Middle East","Asia","Oceania"];
 let news = [], region = "All", search = "", timer;
+let first = window.NEWS || null;  // the first stories, sent inside the page; null once all stories are loaded
 // Each story can carry other newsrooms' versions of the same event in "also".
 function everything() { return news.flatMap(s => [s].concat(s.also || [])); }
 // Pick the version to show: skip hidden newsrooms, match the region and the search words.
@@ -1208,9 +1247,10 @@ function clock(d) {
   if (!KNOWN) return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   return d.toLocaleTimeString(LANG, { hour:"2-digit", minute:"2-digit" });
 }
+let now = Date.now() / 1000;  // stays the same while the page loads, so a ticking minute doesn't redraw everything
 function ago(t) {
   if (!t) return "";
-  const m = Math.round((Date.now()/1000 - t) / 60);
+  const m = Math.round((now - t) / 60);
   if (m < 60) return rel(Math.max(m, 1), "minute");
   if (m < 1440) return rel(Math.round(m/60), "hour");
   return rel(Math.round(m/1440), "day");
@@ -1218,7 +1258,8 @@ function ago(t) {
 function pic(a, minWidth) {
   if (!a.image || a.image.indexOf("https://") !== 0) return "";
   // Hide pictures that fail to load or are too small to look sharp.
-  return '<div class="pic"><img src="' + esc(a.image) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"' +
+  return '<div class="pic"><img src="' + esc(a.image) + '" alt="" width="640" height="360"' +
+    (minWidth ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async" referrerpolicy="no-referrer"' +
     ' data-min="' + (minWidth || 300) + '"></div>';
 }
 // Pictures that fail, or are too small to look sharp, are removed (listening here instead of inside each picture).
@@ -1231,7 +1272,7 @@ document.addEventListener("error", e => {
   if (img.tagName === "IMG" && img.dataset.min && img.parentNode) img.parentNode.remove();
 }, true);
 function kicker(a) {
-  const fresh = a.time && Date.now()/1000 - a.time < 3600;  // the red live dot marks stories from the last hour
+  const fresh = a.time && now - a.time < 3600;  // the red live dot marks stories from the last hour
   return '<div class="kicker">' + (fresh ? '<span class="dot" aria-hidden="true"></span>' : '') +
     '<b>' + esc(a.source) + '</b> · ' + esc(regionName(a.region)) + ' · ' + ago(a.time) + '</div>';
 }
@@ -1241,7 +1282,7 @@ document.getElementById("today").textContent =
 
 const chips = document.getElementById("chips");
 function drawChips() {  // only regions that have stories in this language get a button
-  const have = new Set(everything().map(a => a.region));
+  const have = new Set(first ? first.regions : everything().map(a => a.region));
   chips.innerHTML = REGIONS.filter(r => r === "All" || have.has(r) || r === region).map(r =>
     '<button class="chip" type="button" data-r="' + r + '" aria-pressed="' + (r === region) + '">' + esc(regionName(r)) + '</button>').join("");
 }
@@ -1276,6 +1317,7 @@ moreBtn.addEventListener("click", () => {
   limit += PAGE_SIZE;
   const list = document.getElementById("list");
   list.insertAdjacentHTML("beforeend", rest.slice(start, limit).map(card).join(""));
+  list.drawn = null;
   // Keyboard users continue from the first new story.
   const first = list.children[start];
   if (first) first.querySelector("a").focus({ preventScroll: true });
@@ -1297,6 +1339,14 @@ function drawTop(words) {
     '<button class="compare-btn" type="button" data-key="' + esc(a.key) + '">' + esc(fmt(T.compare, { n: a.others.length + 1 })) + '</button></li>').join("");
 }
 
+// Only touch the page when something really changed, so pictures don't reload and nothing blinks.
+function setHTML(id, markup) {
+  const box = document.getElementById(id);
+  if (box.drawn === markup) return;
+  box.drawn = markup;
+  box.innerHTML = markup;
+}
+
 function draw() {
   const words = search.trim().toLowerCase();
   drawTop(words);
@@ -1306,17 +1356,18 @@ function draw() {
   const lead = leadIdx >= 0 ? shown[leadIdx] : null;
   rest = shown.filter((a, i) => i !== leadIdx);
 
-  document.getElementById("lead").innerHTML = lead ?
+  setHTML("lead", lead ?
     '<article class="lead fade"><a href="' + esc(lead.link) + '" target="_blank" rel="noopener">' + pic(lead, 600) + '</a>' +
     '<div>' + kicker(lead) + '<a href="' + esc(lead.link) + '" target="_blank" rel="noopener"><h2' + (lead.title.length > 90 ? ' class="long"' : '') + '>' + esc(lead.title) + '</h2></a>' +
-    '<p>' + esc(lead.summary) + '</p>' + alsoLine(lead) + '</div></article>' : "";
+    '<p>' + esc(lead.summary) + '</p>' + alsoLine(lead) + '</div></article>' : "");
 
-  document.getElementById("list").innerHTML = rest.length ? rest.slice(0, limit).map(card).join("")
-    : (lead ? "" : '<div class="empty">' + esc(T.empty) + '</div>');
+  setHTML("list", rest.length ? rest.slice(0, limit).map(card).join("")
+    : (lead ? "" : '<div class="empty">' + esc(T.empty) + '</div>'));
 
-  const all = [...new Set(everything().map(a => a.source))], on = all.filter(s => !hidden.has(s)).length;
+  const all = [...new Set(everything().map(a => a.source))], off = all.filter(s => hidden.has(s)).length;
+  const coming = first ? first.total - news.length : 0, sources = first ? first.sources : all.length;
   document.getElementById("status").textContent = fmt(T.status, {
-    shown: shown.length, total: news.length, sources: on < all.length ? fmt(T.part, { a: on, b: all.length }) : all.length,
+    shown: shown.length + coming, total: news.length + coming, sources: off ? fmt(T.part, { a: sources - off, b: sources }) : sources,
     time: clock(new Date()) });
   showMoreButton();
 }
@@ -1325,15 +1376,19 @@ async function load() {
   try {
     const res = await fetch("/api/news?lang=" + LANG);
     news = await res.json();
+    first = null;
+    if (Date.now() / 1000 - now > 60) now = Date.now() / 1000;
     drawSources();
     draw();
   } catch (e) {
-    document.getElementById("status").textContent = T.load_error;
+    if (!news.length) document.getElementById("status").textContent = T.load_error;
     setTimeout(load, 15000);
   }
 }
-// The news comes inside the page, so draw it at once; after that, check for fresh news every 10 minutes.
-if (Array.isArray(window.NEWS) && window.NEWS.length) { news = window.NEWS; drawSources(); draw(); openFromLink(); } else load().then(openFromLink);
+// The first stories come inside the page, so draw them at once, then fetch the rest. After that, check for fresh news every 10 minutes.
+if (first && first.stories.length) { news = first.stories; drawSources(); draw(); } else first = null;
+root.classList.remove("wait");
+load().then(openFromLink);
 setInterval(load, 10 * 60 * 1000);
 </script>
 </body></html>"""
