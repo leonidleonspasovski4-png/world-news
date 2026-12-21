@@ -155,6 +155,10 @@ def lang_path(code):
     return "/" if code == "en" else f"/{code}/"
 
 
+def about_path(code):
+    return lang_path(code) + "about"
+
+
 # The site's own words in each language. {n} is the number of newsrooms; the page fills in the rest.
 REGION_KEYS = ["All", "Global", "Europe", "North America", "South America", "Africa", "Middle East", "Asia", "Oceania"]
 
@@ -656,12 +660,12 @@ def group_stories(articles):
     return stories
 
 
-def fill(text, code, path, alternates=True, nonce=""):
-    """Put one language's words and links into the page template."""
+def fill(text, code, path, nonce="", page=""):
+    """Put one language's words and links into the page template. page="about" links to the other languages' About pages."""
     name, direction, feeds = LANGUAGES[code]
     t = T[code]
-    links = "".join(f'<link rel="alternate" hreflang="{c}" href="{SITE}{lang_path(c)}">\n' for c in LANGUAGES)
-    links += f'<link rel="alternate" hreflang="x-default" href="{SITE}/">'
+    links = "".join(f'<link rel="alternate" hreflang="{c}" href="{SITE}{lang_path(c)}{page}">\n' for c in LANGUAGES)
+    links += f'<link rel="alternate" hreflang="x-default" href="{SITE}/{page}">'
     options = "".join(f'<option value="{c}" lang="{c}"{" selected" if c == code else ""}>{html.escape(v[0])}</option>'
                       for c, v in LANGUAGES.items())
     counter = ""
@@ -669,10 +673,10 @@ def fill(text, code, path, alternates=True, nonce=""):
         counter = (f'<script nonce="{nonce}" data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" '
                    'async src="https://gc.zgo.at/count.js"></script>')
     text = (text.replace("__COUNTER__", counter).replace("__LANG__", code).replace("__DIR__", direction).replace("__CANON__", SITE + path)
-            .replace("__ALTERNATES__", links if alternates else "").replace("__LANG_OPTIONS__", options)
+            .replace("__ALTERNATES__", links).replace("__LANG_OPTIONS__", options)
             .replace("__LANG_CODES__", json.dumps(list(LANGUAGES)))
             .replace("__T_JSON__", json.dumps(t, ensure_ascii=False).replace("<", "\\u003c")).replace("__NONCE__", nonce)
-            .replace("__SITE__", SITE))
+            .replace("__SITE__", SITE).replace("__ABOUT__", about_path(code)))
     return re.sub(r"__T_([a-z_]+?)__", lambda m: html.escape(t[m.group(1)].replace("{n}", str(len(feeds)))), text)
 
 
@@ -907,7 +911,7 @@ __COUNTER__
   .foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px; }
   .foot a, .about a { color:var(--ink); text-decoration:underline; text-decoration-color:var(--edge); text-underline-offset:3px; }
   .foot a:hover, .about a:hover { text-decoration-color:var(--ink); }
-  .about-top { display:flex; justify-content:space-between; align-items:center; padding:16px 0; border-bottom:1px solid var(--ink); }
+  .about-top { display:flex; justify-content:space-between; align-items:center; padding-block:16px; border-bottom:1px solid var(--ink); }
   .about-top .name { font:900 28px var(--serif); letter-spacing:-0.02em; text-decoration:none; }
   .about { max-width:720px; padding:48px 0 64px; }
   .about h1 { text-align:start; font-size:clamp(40px, 6vw, 64px); margin:0 0 16px; }
@@ -915,9 +919,11 @@ __COUNTER__
   .about h2 { font-size:28px; font-weight:600; margin:40px 0 12px; }
   .about li { margin:8px 0; }
   .about .regions { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:24px 32px; }
-  .about .regions h3 { font:700 14px var(--sans); margin:0 0 4px; }
-  .about .regions ul { list-style:none; padding:0; margin:0; }
-  .about .regions li { margin:4px 0; }
+  .about .others { columns:200px 3; column-gap:32px; }  /* fills the columns evenly, however long each list is */
+  .about .others > div { break-inside:avoid; margin-bottom:24px; }
+  .about .others h3, .about .regions h3 { font:700 14px var(--sans); margin:0 0 4px; }
+  .about .others ul, .about .regions ul { list-style:none; padding:0; margin:0; }
+  .about .others li, .about .regions li { margin:4px 0; }
   .empty { grid-column:1/-1; text-align:center; color:var(--ink-2); padding:64px 0; }
   .skel { height:220px; margin:24px 0; background:var(--chip); }
   .fade { animation:in 400ms var(--ease) both; }
@@ -1036,7 +1042,7 @@ __COUNTER__
   <ol class="cmp-list" id="cmpList"></ol>
 </dialog>
 
-<footer><div class="wrap foot">__T_footer__<a href="/about">__T_about__</a></div></footer>
+<footer><div class="wrap foot">__T_footer__<a href="__ABOUT__">__T_about__</a></div></footer>
 
 <script nonce="__NONCE__">window.LANG = "__LANG__"; window.T = __T_JSON__;</script>
 <script nonce="__NONCE__">window.NEWS = __NEWS_DATA__;</script>
@@ -1351,8 +1357,7 @@ FILES = {
     "/robots.txt": (f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n".encode(), "text/plain; charset=utf-8"),
     "/sitemap.xml": (f'''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-{"".join(f"  <url><loc>{SITE}{lang_path(c)}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>{chr(10)}" for c in LANGUAGES)}  <url><loc>{SITE}/about</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
-</urlset>
+{"".join(f"  <url><loc>{SITE}{lang_path(c)}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>{chr(10)}" for c in LANGUAGES)}{"".join(f"  <url><loc>{SITE}{about_path(c)}</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>{chr(10)}" for c in LANGUAGES)}</urlset>
 '''.encode(), "application/xml"),
     "/site.webmanifest": (json.dumps({
         "name": "World News", "short_name": "World News", "start_url": "/", "display": "standalone",
@@ -1389,59 +1394,247 @@ def homepage(name, feed_url):
     return HOMEPAGES.get(name, "https://" + host)
 
 
+# The About page's words in each language. {n} = this language's newsrooms, {langs} = number of languages, {backups} = newsroom names.
+ABOUT_KEYS = ["title", "lede", "how", "how_read", "how_group", "how_link", "how_backup", "privacy", "no_ads", "saved", "loads",
+              "rooms", "others", "others_note", "latest", "back"]
+ABOUT_T = {
+    "en": ["About World News",
+        "World News puts the latest headlines from {n} newsrooms on every continent on one page, in {langs} languages, so you can see what the world is reporting without visiting each site.",
+        "How it works",
+        "Every 10 minutes the site reads each newsroom's public news feed and collects its newest headlines.",
+        "When several newsrooms report the same event, it is shown once, with links to the other versions and a button to compare all the headlines.",
+        "Every headline links to the original article on the publisher's own site. The headlines, summaries and pictures belong to those publishers.",
+        "A few newsrooms block automatic feed readers ({backups}), so their headlines come through Bing News and Google News instead.",
+        "Your choices and privacy",
+        "There are no accounts and no ads. A privacy-friendly counter (GoatCounter) counts page views without cookies and without following anyone across sites, so we know how many people visit.",
+        "Your language, light or dark mode and the newsrooms you hide are saved only in your own browser.",
+        "Fonts load from Google Fonts, and pictures load straight from each publisher's site.",
+        "The newsrooms", "Newsrooms in other languages",
+        "Pick a language at the top of the front page to read news written in it, by newsrooms that publish in that language.",
+        "Latest headlines", "Back to the headlines"],
+    "es": ["Acerca de World News",
+        "World News reúne en una sola página los últimos titulares de {n} redacciones que publican en español, para que veas qué se cuenta en el mundo sin visitar cada sitio. Está disponible en {langs} idiomas.",
+        "Cómo funciona",
+        "Cada 10 minutos, el sitio lee el canal público de noticias de cada redacción y recoge sus titulares más recientes.",
+        "Cuando varias redacciones informan del mismo hecho, aparece una sola vez, con enlaces a las otras versiones y un botón para comparar todos los titulares.",
+        "Cada titular enlaza al artículo original en el sitio del medio. Los titulares, resúmenes e imágenes pertenecen a esos medios.",
+        "Algunas redacciones bloquean los lectores automáticos ({backups}), así que sus titulares llegan a través de Bing News y Google News.",
+        "Tus opciones y tu privacidad",
+        "No hay cuentas ni anuncios. Un contador respetuoso con la privacidad (GoatCounter) cuenta las páginas vistas sin cookies y sin seguir a nadie por otros sitios, para saber cuántas personas nos visitan.",
+        "Tu idioma, el modo claro u oscuro y los medios que ocultas se guardan solo en tu navegador.",
+        "Las tipografías se cargan desde Google Fonts y las imágenes, directamente desde el sitio de cada medio.",
+        "Las redacciones", "Redacciones en otros idiomas",
+        "Elige un idioma en la parte superior de la portada para leer noticias escritas en él, de redacciones que publican en ese idioma.",
+        "Últimos titulares", "Volver a los titulares"],
+    "fr": ["À propos de World News",
+        "World News réunit sur une seule page les derniers titres de {n} rédactions francophones, pour voir ce que rapporte le monde sans visiter chaque site. Le site existe en {langs} langues.",
+        "Comment ça marche",
+        "Toutes les 10 minutes, le site lit le flux d'actualités public de chaque rédaction et récupère ses titres les plus récents.",
+        "Quand plusieurs rédactions couvrent le même événement, il n'apparaît qu'une fois, avec des liens vers les autres versions et un bouton pour comparer tous les titres.",
+        "Chaque titre renvoie à l'article original sur le site du média. Les titres, résumés et images appartiennent à ces médias.",
+        "Quelques rédactions bloquent les lecteurs de flux automatiques ({backups}) ; leurs titres passent donc par Bing News et Google News.",
+        "Vos choix et votre vie privée",
+        "Il n'y a ni compte ni publicité. Un compteur respectueux de la vie privée (GoatCounter) compte les pages vues sans cookies et sans suivre personne d'un site à l'autre, pour savoir combien de personnes nous visitent.",
+        "Votre langue, le mode clair ou sombre et les médias que vous masquez sont enregistrés uniquement dans votre navigateur.",
+        "Les polices sont chargées depuis Google Fonts et les images directement depuis le site de chaque média.",
+        "Les rédactions", "Rédactions dans d'autres langues",
+        "Choisissez une langue en haut de la page d'accueil pour lire des articles écrits dans cette langue, par des rédactions qui y publient.",
+        "Derniers titres", "Retour aux titres"],
+    "de": ["Über World News",
+        "World News zeigt die neuesten Schlagzeilen von {n} deutschsprachigen Redaktionen auf einer Seite. So sehen Sie, was die Welt berichtet, ohne jede Website einzeln zu besuchen. Die Seite gibt es in {langs} Sprachen.",
+        "So funktioniert es",
+        "Alle 10 Minuten liest die Seite den öffentlichen Nachrichten-Feed jeder Redaktion und sammelt die neuesten Schlagzeilen.",
+        "Berichten mehrere Redaktionen über dasselbe Ereignis, erscheint es nur einmal, mit Links zu den anderen Versionen und einer Schaltfläche zum Vergleichen aller Schlagzeilen.",
+        "Jede Schlagzeile führt zum Originalartikel auf der Website des Mediums. Schlagzeilen, Zusammenfassungen und Bilder gehören den jeweiligen Medien.",
+        "Einige Redaktionen blockieren automatische Feed-Leser ({backups}). Ihre Schlagzeilen kommen deshalb über Bing News und Google News.",
+        "Ihre Auswahl und Ihre Privatsphäre",
+        "Es gibt keine Konten und keine Werbung. Ein datenschutzfreundlicher Zähler (GoatCounter) zählt Seitenaufrufe ohne Cookies und ohne jemanden über andere Websites zu verfolgen, damit wir wissen, wie viele Menschen uns besuchen.",
+        "Ihre Sprache, der helle oder dunkle Modus und ausgeblendete Redaktionen werden nur in Ihrem eigenen Browser gespeichert.",
+        "Schriften werden von Google Fonts geladen, Bilder direkt von der Website des jeweiligen Mediums.",
+        "Die Redaktionen", "Redaktionen in anderen Sprachen",
+        "Wählen Sie oben auf der Startseite eine Sprache, um Nachrichten von Redaktionen zu lesen, die in dieser Sprache veröffentlichen.",
+        "Neueste Schlagzeilen", "Zurück zu den Schlagzeilen"],
+    "pt": ["Sobre o World News",
+        "O World News reúne em uma só página as últimas manchetes de {n} redações que publicam em português, para você ver o que o mundo está noticiando sem visitar cada site. Está disponível em {langs} idiomas.",
+        "Como funciona",
+        "A cada 10 minutos, o site lê o feed público de notícias de cada redação e reúne as manchetes mais recentes.",
+        "Quando várias redações noticiam o mesmo fato, ele aparece uma só vez, com links para as outras versões e um botão para comparar todas as manchetes.",
+        "Cada manchete leva ao artigo original no site do veículo. As manchetes, os resumos e as imagens pertencem a esses veículos.",
+        "Algumas redações bloqueiam leitores automáticos de feeds ({backups}), por isso suas manchetes chegam pelo Bing News e pelo Google News.",
+        "Suas escolhas e sua privacidade",
+        "Não há contas nem anúncios. Um contador que respeita a privacidade (GoatCounter) conta as visualizações de página sem cookies e sem seguir ninguém por outros sites, para sabermos quantas pessoas nos visitam.",
+        "Seu idioma, o modo claro ou escuro e os veículos que você oculta ficam salvos apenas no seu navegador.",
+        "As fontes são carregadas do Google Fonts, e as imagens vêm diretamente do site de cada veículo.",
+        "As redações", "Redações em outros idiomas",
+        "Escolha um idioma no topo da página inicial para ler notícias escritas nele, por redações que publicam nesse idioma.",
+        "Últimas manchetes", "Voltar às manchetes"],
+    "ar": ["عن World News",
+        "يجمع World News في صفحة واحدة أحدث العناوين من {n} غرف أخبار تنشر باللغة العربية، لترى ما يتناوله العالم دون زيارة كل موقع على حدة. الموقع متاح بعدد من اللغات يبلغ {langs}.",
+        "كيف يعمل الموقع",
+        "كل 10 دقائق يقرأ الموقع خلاصة الأخبار العامة لكل غرفة أخبار ويجمع أحدث عناوينها.",
+        "عندما تغطي عدة غرف أخبار الحدث نفسه، يظهر مرة واحدة مع روابط إلى النسخ الأخرى وزر لمقارنة كل العناوين.",
+        "يقود كل عنوان إلى المقال الأصلي على موقع الناشر. العناوين والملخصات والصور ملك لهؤلاء الناشرين.",
+        "تحجب بعض غرف الأخبار قارئات الخلاصات الآلية ({backups})، لذلك تصل عناوينها عبر Bing News وGoogle News.",
+        "خياراتك وخصوصيتك",
+        "لا توجد حسابات ولا إعلانات. يحصي عدّاد يحترم الخصوصية (GoatCounter) مشاهدات الصفحات من دون ملفات تعريف الارتباط ومن دون تتبع أي شخص عبر المواقع، لنعرف عدد الزوار.",
+        "تُحفظ لغتك والوضع الفاتح أو الداكن وغرف الأخبار التي تخفيها في متصفحك فقط.",
+        "تُحمَّل الخطوط من Google Fonts، وتُحمَّل الصور مباشرة من موقع كل ناشر.",
+        "غرف الأخبار", "غرف أخبار بلغات أخرى",
+        "اختر لغة من أعلى الصفحة الرئيسية لقراءة أخبار مكتوبة بها من غرف أخبار تنشر بتلك اللغة.",
+        "أحدث العناوين", "العودة إلى العناوين"],
+    "ru": ["О сайте World News",
+        "World News собирает на одной странице свежие заголовки из {n} редакций, пишущих на русском языке, чтобы вы видели, о чём сообщают в мире, не заходя на каждый сайт. Количество языков на сайте: {langs}.",
+        "Как это работает",
+        "Каждые 10 минут сайт читает открытую новостную ленту каждой редакции и собирает самые свежие заголовки.",
+        "Если об одном событии пишут несколько редакций, оно показывается один раз, со ссылками на другие версии и кнопкой для сравнения всех заголовков.",
+        "Каждый заголовок ведёт к оригинальной статье на сайте издания. Заголовки, краткие описания и изображения принадлежат этим изданиям.",
+        "Некоторые редакции блокируют автоматическое чтение лент ({backups}), поэтому их заголовки поступают через Bing News и Google News.",
+        "Ваш выбор и конфиденциальность",
+        "Здесь нет ни учётных записей, ни рекламы. Счётчик GoatCounter, бережно относящийся к конфиденциальности, считает просмотры страниц без файлов cookie и не отслеживает людей на других сайтах. Так мы узнаём, сколько людей к нам заходит.",
+        "Язык, светлая или тёмная тема и скрытые вами издания сохраняются только в вашем браузере.",
+        "Шрифты загружаются из Google Fonts, а изображения — напрямую с сайтов изданий.",
+        "Редакции", "Редакции на других языках",
+        "Выберите язык в верхней части главной страницы, чтобы читать новости редакций, которые на нём пишут.",
+        "Свежие заголовки", "Назад к заголовкам"],
+    "zh": ["关于 World News",
+        "World News 把 {n} 家中文媒体的最新标题汇集在一个页面上，让您不必逐一访问各个网站，就能了解世界正在报道什么。本站提供 {langs} 种语言。",
+        "运作方式",
+        "本站每 10 分钟读取一次各家媒体的公开新闻源，收集最新标题。",
+        "当多家媒体报道同一事件时，只显示一次，并附上其他版本的链接和一个用于比较所有标题的按钮。",
+        "每条标题都链接到媒体自己网站上的原文。标题、摘要和图片归这些媒体所有。",
+        "少数媒体会屏蔽自动读取（{backups}），因此它们的标题通过 Bing News 和 Google News 获取。",
+        "您的选择与隐私",
+        "本站没有账户，也没有广告。注重隐私的计数器（GoatCounter）只统计页面浏览量，不使用 Cookie，也不会跨网站跟踪任何人，让我们知道有多少人访问。",
+        "您选择的语言、浅色或深色模式以及隐藏的媒体只保存在您自己的浏览器中。",
+        "字体从 Google Fonts 加载，图片直接从各媒体的网站加载。",
+        "媒体列表", "其他语言的媒体",
+        "在首页顶部选择一种语言，即可阅读以该语言发布的媒体所写的新闻。",
+        "最新标题", "返回标题页"],
+    "hi": ["World News के बारे में",
+        "World News हिंदी में प्रकाशित करने वाले {n} न्यूज़रूम की ताज़ा सुर्खियाँ एक ही पेज पर लाता है, ताकि आप हर साइट पर जाए बिना देख सकें कि दुनिया में क्या ख़बर है। यह साइट {langs} भाषाओं में उपलब्ध है।",
+        "यह कैसे काम करता है",
+        "हर 10 मिनट में साइट हर न्यूज़रूम की सार्वजनिक न्यूज़ फ़ीड पढ़ती है और उसकी सबसे नई सुर्खियाँ जुटाती है।",
+        "जब कई न्यूज़रूम एक ही घटना की ख़बर देते हैं, तो वह एक ही बार दिखती है, साथ में दूसरे संस्करणों के लिंक और सभी सुर्खियों की तुलना करने का बटन होता है।",
+        "हर सुर्खी प्रकाशक की अपनी साइट पर मूल लेख से जुड़ी है। सुर्खियाँ, सारांश और तस्वीरें उन्हीं प्रकाशकों की हैं।",
+        "कुछ न्यूज़रूम स्वचालित फ़ीड रीडर को रोकते हैं ({backups}), इसलिए उनकी सुर्खियाँ Bing News और Google News के ज़रिए आती हैं।",
+        "आपकी पसंद और निजता",
+        "यहाँ न कोई अकाउंट है, न विज्ञापन। निजता का ध्यान रखने वाला काउंटर (GoatCounter) बिना कुकी के और किसी को दूसरी साइटों पर ट्रैक किए बिना पेज व्यू गिनता है, ताकि हमें पता चले कि कितने लोग आते हैं।",
+        "आपकी भाषा, लाइट या डार्क मोड और आपके छिपाए हुए न्यूज़रूम केवल आपके अपने ब्राउज़र में सेव होते हैं।",
+        "फ़ॉन्ट Google Fonts से लोड होते हैं और तस्वीरें सीधे हर प्रकाशक की साइट से।",
+        "न्यूज़रूम", "दूसरी भाषाओं के न्यूज़रूम",
+        "मुख्य पेज पर सबसे ऊपर कोई भाषा चुनें और उसी भाषा में प्रकाशित करने वाले न्यूज़रूम की ख़बरें पढ़ें।",
+        "ताज़ा सुर्खियाँ", "सुर्खियों पर वापस जाएँ"],
+    "tr": ["World News hakkında",
+        "World News, Türkçe yayın yapan {n} haber merkezinin son manşetlerini tek sayfada toplar; böylece her siteyi ayrı ayrı ziyaret etmeden dünyada nelerin haber olduğunu görebilirsiniz. Site {langs} dilde sunulur.",
+        "Nasıl çalışır",
+        "Site her 10 dakikada bir her haber merkezinin herkese açık haber akışını okur ve en yeni manşetleri toplar.",
+        "Aynı olayı birden fazla haber merkezi verdiğinde haber bir kez gösterilir; yanında diğer sürümlerin bağlantıları ve tüm manşetleri karşılaştırma düğmesi bulunur.",
+        "Her manşet, yayıncının kendi sitesindeki özgün habere gider. Manşetler, özetler ve görseller bu yayıncılara aittir.",
+        "Bazı haber merkezleri otomatik akış okuyucularını engeller ({backups}); bu yüzden onların manşetleri Bing News ve Google News üzerinden gelir.",
+        "Tercihleriniz ve gizliliğiniz",
+        "Hesap da reklam da yoktur. Gizliliğe saygılı bir sayaç (GoatCounter), kaç kişinin ziyaret ettiğini bilmemiz için sayfa görüntülemelerini çerez kullanmadan ve kimseyi siteler arasında izlemeden sayar.",
+        "Diliniz, açık veya koyu mod ve gizlediğiniz kaynaklar yalnızca kendi tarayıcınızda saklanır.",
+        "Yazı tipleri Google Fonts'tan, görseller ise doğrudan her yayıncının sitesinden yüklenir.",
+        "Haber merkezleri", "Diğer dillerdeki haber merkezleri",
+        "Ana sayfanın üst kısmından bir dil seçerek o dilde yayın yapan haber merkezlerinin haberlerini okuyabilirsiniz.",
+        "Son manşetler", "Manşetlere dön"],
+    "ja": ["World News について",
+        "World News は、日本語で発信する {n} の報道機関の最新の見出しを 1 ページにまとめています。各サイトを訪れなくても、世界で何が報じられているかがわかります。{langs} の言語で利用できます。",
+        "仕組み",
+        "10 分ごとに各報道機関の公開ニュースフィードを読み取り、最新の見出しを集めます。",
+        "複数の報道機関が同じ出来事を報じた場合は 1 つにまとめ、ほかの記事へのリンクと、すべての見出しを比較できるボタンを表示します。",
+        "見出しはすべて、配信元のサイトにある元の記事につながります。見出し、要約、画像の権利は各配信元にあります。",
+        "一部の報道機関は自動でのフィード読み取りを制限しているため（{backups}）、その見出しは Bing News と Google News を通じて取得しています。",
+        "設定とプライバシー",
+        "アカウントも広告もありません。訪問者数を知るため、プライバシーに配慮したカウンター（GoatCounter）でページの表示回数を数えていますが、Cookie は使わず、サイトをまたいだ追跡もしません。",
+        "言語、ライトモードとダークモードの設定、非表示にした報道機関は、お使いのブラウザにのみ保存されます。",
+        "フォントは Google Fonts から、画像は各配信元のサイトから直接読み込まれます。",
+        "報道機関", "ほかの言語の報道機関",
+        "トップページの上部で言語を選ぶと、その言語で発信する報道機関のニュースを読めます。",
+        "最新の見出し", "見出しに戻る"],
+    "id": ["Tentang World News",
+        "World News menampilkan judul berita terbaru dari {n} redaksi berbahasa Indonesia dalam satu halaman, sehingga Anda bisa melihat apa yang diberitakan dunia tanpa mengunjungi setiap situs. Situs ini tersedia dalam {langs} bahasa.",
+        "Cara kerjanya",
+        "Setiap 10 menit, situs ini membaca umpan berita publik setiap redaksi dan mengumpulkan judul terbarunya.",
+        "Jika beberapa redaksi memberitakan peristiwa yang sama, berita itu ditampilkan satu kali, dengan tautan ke versi lain dan tombol untuk membandingkan semua judul.",
+        "Setiap judul mengarah ke artikel asli di situs penerbitnya. Judul, ringkasan, dan gambar adalah milik penerbit tersebut.",
+        "Beberapa redaksi memblokir pembaca umpan otomatis ({backups}), jadi judul mereka diambil melalui Bing News dan Google News.",
+        "Pilihan dan privasi Anda",
+        "Tidak ada akun dan tidak ada iklan. Penghitung yang menjaga privasi (GoatCounter) menghitung tampilan halaman tanpa cookie dan tanpa melacak siapa pun di situs lain, agar kami tahu berapa banyak orang yang berkunjung.",
+        "Bahasa Anda, mode terang atau gelap, dan redaksi yang Anda sembunyikan hanya disimpan di peramban Anda sendiri.",
+        "Fon dimuat dari Google Fonts, dan gambar dimuat langsung dari situs setiap penerbit.",
+        "Daftar redaksi", "Redaksi dalam bahasa lain",
+        "Pilih bahasa di bagian atas halaman depan untuk membaca berita dari redaksi yang terbit dalam bahasa tersebut.",
+        "Judul terbaru", "Kembali ke judul berita"],
+    "mk": ["За World News",
+        "World News ги собира на една страница најновите наслови од {n} редакции што објавуваат на македонски, за да видите што се случува без да ја посетувате секоја страница одделно. Достапен е на {langs} јазици.",
+        "Како работи",
+        "На секои 10 минути страницата го чита јавниот канал со вести на секоја редакција и ги собира најновите наслови.",
+        "Кога повеќе редакции објавуваат за ист настан, тој се прикажува еднаш, со врски до другите верзии и копче за споредба на сите наслови.",
+        "Секој наслов води до оригиналната статија на страницата на медиумот. Насловите, кратките описи и сликите им припаѓаат на тие медиуми.",
+        "Неколку редакции блокираат автоматско читање вести ({backups}), па нивните наслови доаѓаат преку Bing News и Google News.",
+        "Вашиот избор и приватност",
+        "Нема кориснички сметки и нема реклами. Бројач што ја почитува приватноста (GoatCounter) ги брои прегледите на страниците без колачиња и без следење на луѓето по други страници, за да знаеме колку луѓе нè посетуваат.",
+        "Вашиот јазик, светлиот или темниот режим и редакциите што ги криете се чуваат само во вашиот прелистувач.",
+        "Фонтовите се вчитуваат од Google Fonts, а сликите директно од страницата на секој медиум.",
+        "Редакциите", "Редакции на други јазици",
+        "Изберете јазик на врвот од почетната страница за да читате вести од редакции што објавуваат на тој јазик.",
+        "Најнови наслови", "Назад кон насловите"],
+}
+assert set(ABOUT_T) == set(LANGUAGES) and all(len(v) == len(ABOUT_KEYS) for v in ABOUT_T.values()), "every language needs every About phrase"
 ABOUT_NONCE = secrets.token_urlsafe(16)
 
 
-def about_page():
-    head = fill(PAGE[:PAGE.index("</head>")], "en", "/about", alternates=False, nonce=ABOUT_NONCE)
-    head = head.replace(f"<title>{html.escape(T['en']['title'])}</title>", "<title>About · World News</title>")
-    regions = {}
-    for name, region, url in FEEDS:
-        regions.setdefault(region, []).append(
-            f'<li><a href="{html.escape(homepage(name, url))}" target="_blank" rel="noopener">{html.escape(name)}</a></li>')
-    order = ["Global", "Europe", "North America", "South America", "Africa", "Middle East", "Asia", "Oceania"]
-    lists = "".join(f"<div><h3>{r}</h3><ul>{''.join(regions[r])}</ul></div>" for r in order if r in regions)
-    backups = ", ".join(sorted(BACKUP))
-    other = "".join(
-        f'<div><h3 lang="{c}">{html.escape(LANGUAGES[c][0])}</h3><ul lang="{c}">' + "".join(
-            f'<li><a href="{html.escape(homepage(n, u))}" target="_blank" rel="noopener">{html.escape(n)}</a></li>' for n, _, u in LANGUAGES[c][2])
-        + "</ul></div>" for c in LANGUAGES if c != "en")
+def newsroom_list(feeds):
+    return "".join(f'<li><a href="{html.escape(homepage(name, url))}" target="_blank" rel="noopener">{html.escape(name)}</a></li>'
+                   for name, _, url in feeds)
+
+
+def about_page(code):
+    feeds = LANGUAGES[code][2]
+    numbers = {"{n}": str(len(feeds)), "{langs}": str(len(LANGUAGES))}
+    a = {}
+    for key, text in zip(ABOUT_KEYS, ABOUT_T[code]):
+        for spot, value in numbers.items():
+            text = text.replace(spot, value)
+        # <bdi> keeps the English names together inside right-to-left text.
+        a[key] = html.escape(text).replace("{backups}", '<bdi dir="ltr">' + html.escape(", ".join(sorted(BACKUP))) + "</bdi>")
+    head = fill(PAGE[:PAGE.index("</head>")], code, about_path(code), nonce=ABOUT_NONCE, page="about")
+    head = head.replace(html.escape(T[code]["title"]), a["title"])  # the tab title and the share title
+    # This language's newsrooms by region, then the newsrooms of every other language.
+    lists = "".join(f"<div><h3>{html.escape(T[code]['regions'][r])}</h3><ul>{newsroom_list([f for f in feeds if f[1] == r])}</ul></div>"
+                    for r in REGION_KEYS if any(f[1] == r for f in feeds))
+    others = "".join(f'<div lang="{c}" dir="{v[1]}"><h3><a href="{about_path(c)}">{html.escape(v[0])}</a></h3><ul>{newsroom_list(v[2])}</ul></div>'
+                     for c, v in LANGUAGES.items() if c != code)
+    home = lang_path(code)
     return f"""{head}</head>
 <body>
-<header class="wrap about-top"><a class="name" href="/">World News</a><a href="/">Latest headlines</a></header>
+<header class="wrap about-top"><a class="name" href="{home}">World News</a><a href="{home}">{a["latest"]}</a></header>
 <main class="wrap"><article class="about">
-  <h1>About World News</h1>
-  <p class="lede">World News puts the latest headlines from {len(FEEDS)} newsrooms on every continent on one page, in {len(LANGUAGES)} languages,
-  so you can see what the world is reporting without visiting each site.</p>
+  <h1>{a["title"]}</h1>
+  <p class="lede">{a["lede"]}</p>
 
-  <h2>How it works</h2>
-  <ul>
-    <li>Every 10 minutes the site reads each newsroom's public news feed and collects its newest headlines.</li>
-    <li>When several newsrooms report the same event, it is shown once, with links to the other versions under "Also covered by".</li>
-    <li>Every headline links to the original article on the publisher's own site. The headlines, summaries and pictures belong to those publishers.</li>
-    <li>A few newsrooms block automatic feed readers ({html.escape(backups)}), so their headlines come through Bing News and Google News instead.</li>
-  </ul>
+  <h2>{a["how"]}</h2>
+  <ul><li>{a["how_read"]}</li><li>{a["how_group"]}</li><li>{a["how_link"]}</li><li>{a["how_backup"]}</li></ul>
 
-  <h2>Your choices and privacy</h2>
-  <ul>
-    <li>There are no accounts and no ads. A privacy-friendly counter (GoatCounter) counts page views
-    without cookies and without following anyone across sites, so we know how many people visit.</li>
-    <li>Light or dark mode and the newsrooms you hide are saved only in your own browser.</li>
-    <li>Fonts load from Google Fonts, and pictures load straight from each publisher's site.</li>
-  </ul>
+  <h2>{a["privacy"]}</h2>
+  <ul><li>{a["no_ads"]}</li><li>{a["saved"]}</li><li>{a["loads"]}</li></ul>
 
-  <h2>The newsrooms</h2>
+  <h2>{a["rooms"]}</h2>
   <div class="regions">{lists}</div>
 
-  <h2>Newsrooms in other languages</h2>
-  <p>Pick a language at the top of the front page to read news written in it, by newsrooms that publish in that language.</p>
-  <div class="regions">{other}</div>
+  <h2>{a["others"]}</h2>
+  <p>{a["others_note"]}</p>
+  <div class="others">{others}</div>
 </article></main>
-<footer><div class="wrap foot">Headlines link to the original publishers. Updated every 10 minutes.<a href="/">Back to the headlines</a></div></footer>
+<footer><div class="wrap foot">{html.escape(T[code]["footer"])}<a href="{home}">{a["back"]}</a></div></footer>
 </body></html>""".encode()
 
 
-ABOUT = about_page()
+# /about is English, /es/about is Spanish, and so on (with or without a slash at the end).
+ABOUT = {}
+for _code in LANGUAGES:
+    ABOUT[about_path(_code)] = ABOUT[about_path(_code) + "/"] = about_page(_code)
 
 
 def health():
@@ -1530,8 +1723,8 @@ class Handler(BaseHTTPRequestHandler):
             get_news()
             body = json.dumps(dict(sorted(feed_status.items())), indent=1).encode()
             content_type = "application/json"
-        elif path in ("/about", "/about/"):
-            body, content_type, cache_for = ABOUT, "text/html; charset=utf-8", 3600
+        elif path in ABOUT:
+            body, content_type, cache_for = ABOUT[path], "text/html; charset=utf-8", 3600
             policy = page_policy(ABOUT_NONCE)
         elif path in PAGE_PATHS:
             get_news()
