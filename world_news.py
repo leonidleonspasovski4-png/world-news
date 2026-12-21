@@ -5,6 +5,7 @@
 
 import json
 import os
+import secrets
 import sys
 import re
 import time
@@ -475,10 +476,16 @@ def google_url(site):
     return f"https://news.google.com/rss/search?q=site:{site}+when:2d&hl=en-US&gl=US&ceid=US:en"
 
 
+MAX_FEED_BYTES = 5_000_000  # a news feed is far smaller; refuse anything bigger so one bad feed can't fill the memory
+
+
 def load_xml(url):
     request = urllib.request.Request(url, headers=HEADERS)
     with urllib.request.urlopen(request, timeout=15) as response:
-        return ET.fromstring(response.read())
+        body = response.read(MAX_FEED_BYTES + 1)
+    if len(body) > MAX_FEED_BYTES:
+        raise ValueError("feed is too big")
+    return ET.fromstring(body)
 
 
 def read_items(root, name, region, kind="site"):
@@ -489,7 +496,7 @@ def read_items(root, name, region, kind="site"):
             continue
         title = clean(child_text(item, "title"))
         link = child_text(item, "link").strip()
-        if not title or not link.startswith("http"):
+        if not title or not WEB_ADDRESS.match(link):  # only http(s) links, never "javascript:" and the like
             continue
         if SPONSORED.search(link):  # skip paid ads dressed up as news
             continue
@@ -501,7 +508,7 @@ def read_items(root, name, region, kind="site"):
         if kind == "bing":
             # Bing links go through bing.com; the real article address is in the "url" part.
             real = urllib.parse.parse_qs(urllib.parse.urlparse(link).query).get("url", [""])[0]
-            if real.startswith("http"):
+            if WEB_ADDRESS.match(real):
                 link = real
             picture = child_text(item, "Image").strip()
             if picture.startswith("http://www.bing.com/th?"):
@@ -518,6 +525,7 @@ def read_items(root, name, region, kind="site"):
     return articles
 
 
+WEB_ADDRESS = re.compile(r"https?://[^\s]+$", re.I)
 SPONSORED = re.compile(r"/(promoted|sponsored|partner-content|advertorial)s?/", re.I)
 LEFTOVER = re.compile(r"\s*(The post .{0,300}? appeared first on .{0,80}?\.?\s*$|Continue reading\W*$|Read more\W*$)", re.I)
 
@@ -640,7 +648,7 @@ def group_stories(articles):
     return stories
 
 
-def fill(text, code, path, alternates=True):
+def fill(text, code, path, alternates=True, nonce=""):
     """Put one language's words and links into the page template."""
     name, direction, feeds = LANGUAGES[code]
     t = T[code]
@@ -651,7 +659,7 @@ def fill(text, code, path, alternates=True):
     text = (text.replace("__LANG__", code).replace("__DIR__", direction).replace("__CANON__", SITE + path)
             .replace("__ALTERNATES__", links if alternates else "").replace("__LANG_OPTIONS__", options)
             .replace("__LANG_CODES__", json.dumps(list(LANGUAGES)))
-            .replace("__T_JSON__", json.dumps(t, ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__T_JSON__", json.dumps(t, ensure_ascii=False).replace("<", "\\u003c")).replace("__NONCE__", nonce)
             .replace("__SITE__", SITE))
     return re.sub(r"__T_([a-z_]+?)__", lambda m: html.escape(t[m.group(1)].replace("{n}", str(len(feeds)))), text)
 
@@ -676,8 +684,9 @@ def refresh_news():
             stories = group_stories(articles)
             data = json.dumps(stories)
             # The page carries the news inside it, so stories show without a second request.
-            page = fill(PAGE, code, lang_path(code)).replace("__NEWS_DATA__", data.replace("</", "<\\/"))
-            langs[code] = {"articles": stories, "json": data.encode(), "page": page.encode()}
+            nonce = secrets.token_urlsafe(16)  # only scripts carrying this code may run on the page
+            page = fill(PAGE, code, lang_path(code), nonce=nonce).replace("__NEWS_DATA__", data.replace("<", "\\u003c"))
+            langs[code] = {"articles": stories, "json": data.encode(), "page": page.encode(), "nonce": nonce}
         cache.update(langs=langs, articles=langs["en"]["articles"], time=time.time())
     finally:
         refresh_lock.release()
@@ -918,7 +927,7 @@ __ALTERNATES__
     *, *::before, *::after { animation:none !important; transition:none !important; }
   }
 </style>
-<script>
+<script nonce="__NONCE__">
   // Use the light/dark choice saved last time (before the page draws, so it doesn't flash).
   try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
   // Language: on the front page, go to the language picked before, or else the browser's language if the site has it.
@@ -995,9 +1004,9 @@ __ALTERNATES__
 
 <footer><div class="wrap foot">__T_footer__<a href="/about">__T_about__</a></div></footer>
 
-<script>window.LANG = "__LANG__"; window.T = __T_JSON__;</script>
-<script>window.NEWS = __NEWS_DATA__;</script>
-<script>
+<script nonce="__NONCE__">window.LANG = "__LANG__"; window.T = __T_JSON__;</script>
+<script nonce="__NONCE__">window.NEWS = __NEWS_DATA__;</script>
+<script nonce="__NONCE__">
 // The site's words in the chosen language (window.T), with {name} spots filled in.
 function fmt(text, values) { return String(text).replace(/[{]([a-z]+)[}]/g, (m, k) => values[k]); }
 function regionName(r) { return T.regions[r] || r; }
@@ -1156,8 +1165,17 @@ function pic(a, minWidth) {
   if (!a.image || a.image.indexOf("https://") !== 0) return "";
   // Hide pictures that fail to load or are too small to look sharp.
   return '<div class="pic"><img src="' + esc(a.image) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"' +
-    ' onload="if (this.naturalWidth < ' + (minWidth || 300) + ') this.parentNode.remove()" onerror="this.parentNode.remove()"></div>';
+    ' data-min="' + (minWidth || 300) + '"></div>';
 }
+// Pictures that fail, or are too small to look sharp, are removed (listening here instead of inside each picture).
+document.addEventListener("load", e => {
+  const img = e.target;
+  if (img.tagName === "IMG" && img.dataset.min && img.naturalWidth < Number(img.dataset.min)) img.parentNode.remove();
+}, true);
+document.addEventListener("error", e => {
+  const img = e.target;
+  if (img.tagName === "IMG" && img.dataset.min && img.parentNode) img.parentNode.remove();
+}, true);
 function kicker(a) {
   const fresh = a.time && Date.now()/1000 - a.time < 3600;  // the red live dot marks stories from the last hour
   return '<div class="kicker">' + (fresh ? '<span class="dot" aria-hidden="true"></span>' : '') +
@@ -1307,8 +1325,11 @@ def homepage(name, feed_url):
     return HOMEPAGES.get(name, "https://" + host)
 
 
+ABOUT_NONCE = secrets.token_urlsafe(16)
+
+
 def about_page():
-    head = fill(PAGE[:PAGE.index("</head>")], "en", "/about", alternates=False)
+    head = fill(PAGE[:PAGE.index("</head>")], "en", "/about", alternates=False, nonce=ABOUT_NONCE)
     head = head.replace(f"<title>{html.escape(T['en']['title'])}</title>", "<title>About · World News</title>")
     regions = {}
     for name, region, url in FEEDS:
@@ -1386,7 +1407,31 @@ for _code in LANGUAGES:
     PAGE_PATHS[lang_path(_code).rstrip("/") or "/"] = _code
 
 
+# --- Security: what browsers may do with our pages ---
+SAFE_HEADERS = {
+    "X-Content-Type-Options": "nosniff",                           # files are only treated as what they say they are
+    "X-Frame-Options": "DENY",                                      # other sites can't show us inside a frame (clickjacking)
+    "Referrer-Policy": "strict-origin-when-cross-origin",           # publishers see the site, not the exact page
+    "Strict-Transport-Security": "max-age=31536000",                # browsers always use https
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+
+
+def page_policy(nonce):
+    """Content Security Policy: only our own scripts (with the page's nonce) may run; pictures may come from any https site."""
+    return ("default-src 'none'; "
+            f"script-src 'nonce-{nonce}'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; manifest-src 'self'; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'")
+
+
 class Handler(BaseHTTPRequestHandler):
+    server_version = "WorldNews"  # don't announce the Python version
+    sys_version = ""
+    timeout = 20  # seconds: connections that stall are closed, so they can't tie up the server
+
     def do_HEAD(self):
         # Hosting sites and uptime monitors send HEAD requests to check the site is alive.
         if self.path.split("?")[0] == "/health":
@@ -1402,6 +1447,7 @@ class Handler(BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         path = path.split("#")[0]
         status, cache_for = 200, 60
+        policy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"  # for everything that isn't a page
         if path in FILES:
             body, content_type = FILES[path]
             cache_for = 86400  # icons and pictures rarely change: browsers may keep them for a day
@@ -1419,15 +1465,20 @@ class Handler(BaseHTTPRequestHandler):
             content_type = "application/json"
         elif path in ("/about", "/about/"):
             body, content_type, cache_for = ABOUT, "text/html; charset=utf-8", 3600
+            policy = page_policy(ABOUT_NONCE)
         elif path in PAGE_PATHS:
             get_news()
-            body = cache["langs"][PAGE_PATHS[path]]["page"]
+            page = cache["langs"][PAGE_PATHS[path]]
+            body, policy = page["page"], page_policy(page["nonce"])
             content_type = "text/html; charset=utf-8"
         else:
             status, body, content_type, cache_for = 404, NOT_FOUND, "text/html; charset=utf-8", 0
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", f"public, max-age={cache_for}" if cache_for else "no-store")
+        self.send_header("Content-Security-Policy", policy)
+        for name, value in SAFE_HEADERS.items():
+            self.send_header(name, value)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
