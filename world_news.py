@@ -48,6 +48,8 @@ FEEDS = [
     ("Premium Times (Nigeria)", "Africa", "https://www.premiumtimesng.com/feed"),
     ("Mexico News Daily", "North America", "https://mexiconewsdaily.com/feed/"),
     ("The National (UAE)", "Middle East", "https://www.thenationalnews.com/arc/outboundfeeds/rss/?outputType=xml"),
+    ("Daily Nation (Kenya)", "Africa", "https://nation.africa/kenya/rss.xml"),
+    ("Moscow Times", "Europe", "https://www.themoscowtimes.com/rss/news"),
 ]
 
 CACHE_SECONDS = 600  # refresh news every 10 minutes
