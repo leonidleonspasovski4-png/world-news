@@ -176,7 +176,7 @@ T = {
         copy_link="Copy link", link_copied="Link copied", copy_prompt="Copy this link:", close="Close",
         footer="Headlines link to the original publishers. Updated every 10 minutes.", about="About this site",
         to_dark="Switch to dark mode", to_light="Switch to light mode", dark="Dark mode", light="Light mode",
-        also="Also covered by {list}", more_n="{n} more", compare="Compare {n} headlines",
+        also="Also covered by {list}", more_n="{n} more", top="Most covered today", compare="Compare {n} headlines",
         status="{shown} of {total} stories · {sources} sources · updated {time}", part="{a} of {b}", hidden="{n} hidden",
         cmp_meta="{n} newsrooms · {r} regions · oldest first", cmp_meta_one="{n} newsrooms · 1 region · oldest first",
         first="First to report", empty="No stories match. Try another region, a different search word, or show more sources.",
@@ -192,7 +192,7 @@ T = {
         copy_link="Copiar enlace", link_copied="Enlace copiado", copy_prompt="Copia este enlace:", close="Cerrar",
         footer="Los titulares enlazan a los medios originales. Se actualiza cada 10 minutos.", about="Acerca de este sitio",
         to_dark="Cambiar a modo oscuro", to_light="Cambiar a modo claro", dark="Modo oscuro", light="Modo claro",
-        also="También lo cubren {list}", more_n="{n} más", compare="Comparar {n} titulares",
+        also="También lo cubren {list}", more_n="{n} más", top="Lo más cubierto hoy", compare="Comparar {n} titulares",
         status="{shown} de {total} noticias · {sources} medios · actualizado a las {time}", part="{a} de {b}", hidden="{n} ocultos",
         cmp_meta="{n} medios · {r} regiones · primero el más antiguo", cmp_meta_one="{n} medios · 1 región · primero el más antiguo",
         first="Primero en informar", empty="No hay noticias que coincidan. Prueba otra región, otra palabra o muestra más medios.",
@@ -208,7 +208,7 @@ T = {
         copy_link="Copier le lien", link_copied="Lien copié", copy_prompt="Copiez ce lien :", close="Fermer",
         footer="Les titres renvoient vers les médias d'origine. Mis à jour toutes les 10 minutes.", about="À propos du site",
         to_dark="Passer en mode sombre", to_light="Passer en mode clair", dark="Mode sombre", light="Mode clair",
-        also="Également couvert par {list}", more_n="{n} autres", compare="Comparer {n} titres",
+        also="Également couvert par {list}", more_n="{n} autres", top="Les sujets les plus couverts aujourd'hui", compare="Comparer {n} titres",
         status="{shown} articles sur {total} · {sources} médias · mis à jour à {time}", part="{a} sur {b}", hidden="{n} masqués",
         cmp_meta="{n} médias · {r} régions · du plus ancien au plus récent", cmp_meta_one="{n} médias · 1 région · du plus ancien au plus récent",
         first="Premier à en parler", empty="Aucun article ne correspond. Essayez une autre région, un autre mot ou affichez plus de médias.",
@@ -224,7 +224,7 @@ T = {
         copy_link="Link kopieren", link_copied="Link kopiert", copy_prompt="Diesen Link kopieren:", close="Schließen",
         footer="Die Schlagzeilen verlinken auf die Originalquellen. Alle 10 Minuten aktualisiert.", about="Über diese Seite",
         to_dark="Zum dunklen Modus wechseln", to_light="Zum hellen Modus wechseln", dark="Dunkler Modus", light="Heller Modus",
-        also="Auch berichtet von {list}", more_n="{n} weiteren", compare="{n} Schlagzeilen vergleichen",
+        also="Auch berichtet von {list}", more_n="{n} weiteren", top="Heute am meisten berichtet", compare="{n} Schlagzeilen vergleichen",
         status="{shown} von {total} Meldungen · {sources} Quellen · aktualisiert {time}", part="{a} von {b}", hidden="{n} ausgeblendet",
         cmp_meta="{n} Redaktionen · {r} Regionen · älteste zuerst", cmp_meta_one="{n} Redaktionen · 1 Region · älteste zuerst",
         first="Zuerst berichtet", empty="Keine passenden Meldungen. Versuche eine andere Region, ein anderes Suchwort oder zeige mehr Quellen.",
@@ -240,7 +240,7 @@ T = {
         copy_link="Copiar link", link_copied="Link copiado", copy_prompt="Copie este link:", close="Fechar",
         footer="As manchetes levam aos veículos originais. Atualizado a cada 10 minutos.", about="Sobre este site",
         to_dark="Mudar para o modo escuro", to_light="Mudar para o modo claro", dark="Modo escuro", light="Modo claro",
-        also="Também noticiado por {list}", more_n="mais {n}", compare="Comparar {n} manchetes",
+        also="Também noticiado por {list}", more_n="mais {n}", top="Mais noticiado hoje", compare="Comparar {n} manchetes",
         status="{shown} de {total} notícias · {sources} fontes · atualizado às {time}", part="{a} de {b}", hidden="{n} ocultas",
         cmp_meta="{n} redações · {r} regiões · da mais antiga para a mais recente", cmp_meta_one="{n} redações · 1 região · da mais antiga para a mais recente",
         first="Primeiro a noticiar", empty="Nenhuma notícia encontrada. Tente outra região, outra palavra ou mostre mais fontes.",
@@ -256,7 +256,7 @@ T = {
         copy_link="نسخ الرابط", link_copied="تم نسخ الرابط", copy_prompt="انسخ هذا الرابط:", close="إغلاق",
         footer="تنقلك العناوين إلى المصادر الأصلية. يُحدَّث كل 10 دقائق.", about="عن هذا الموقع",
         to_dark="التبديل إلى الوضع الداكن", to_light="التبديل إلى الوضع الفاتح", dark="الوضع الداكن", light="الوضع الفاتح",
-        also="غطّاه أيضًا {list}", more_n="{n} آخرون", compare="قارن العناوين ({n})",
+        also="غطّاه أيضًا {list}", more_n="{n} آخرون", top="الأكثر تغطية اليوم", compare="قارن العناوين ({n})",
         status="{shown} من {total} خبرًا · المصادر: {sources} · آخر تحديث {time}", part="{a} من {b}", hidden="مخفية: {n}",
         cmp_meta="عدد المصادر: {n} · عدد المناطق: {r} · الأقدم أولًا", cmp_meta_one="عدد المصادر: {n} · عدد المناطق: 1 · الأقدم أولًا",
         first="أول من نشر", empty="لا توجد أخبار مطابقة. جرّب منطقة أخرى أو كلمة بحث مختلفة أو أظهر مصادر أكثر.",
@@ -272,7 +272,7 @@ T = {
         copy_link="Копировать ссылку", link_copied="Ссылка скопирована", copy_prompt="Скопируйте ссылку:", close="Закрыть",
         footer="Заголовки ведут на сайты изданий. Обновление каждые 10 минут.", about="О сайте",
         to_dark="Включить тёмную тему", to_light="Включить светлую тему", dark="Тёмная тема", light="Светлая тема",
-        also="Также пишут: {list}", more_n="ещё {n}", compare="Сравнить заголовки ({n})",
+        also="Также пишут: {list}", more_n="ещё {n}", top="Главные темы дня", compare="Сравнить заголовки ({n})",
         status="Новостей: {shown} из {total} · источников: {sources} · обновлено в {time}", part="{a} из {b}", hidden="скрыто: {n}",
         cmp_meta="Изданий: {n} · регионов: {r} · сначала ранние", cmp_meta_one="Изданий: {n} · регионов: 1 · сначала ранние",
         first="Сообщили первыми", empty="Ничего не найдено. Выберите другой регион, другое слово или покажите больше источников.",
@@ -288,7 +288,7 @@ T = {
         copy_link="复制链接", link_copied="链接已复制", copy_prompt="复制此链接：", close="关闭",
         footer="头条链接至原始发布媒体。每 10 分钟更新一次。", about="关于本站",
         to_dark="切换到深色模式", to_light="切换到浅色模式", dark="深色模式", light="浅色模式",
-        also="其他报道媒体：{list}", more_n="另外 {n} 家", compare="比较 {n} 条标题",
+        also="其他报道媒体：{list}", more_n="另外 {n} 家", top="今日报道最多", compare="比较 {n} 条标题",
         status="{shown} / {total} 条新闻 · {sources} 个来源 · 更新于 {time}", part="{a} / {b}", hidden="已隐藏 {n} 个",
         cmp_meta="{n} 家媒体 · {r} 个地区 · 按时间先后", cmp_meta_one="{n} 家媒体 · 1 个地区 · 按时间先后",
         first="最先报道", empty="没有符合条件的新闻。请换个地区、换个关键词，或显示更多来源。",
@@ -304,7 +304,7 @@ T = {
         copy_link="लिंक कॉपी करें", link_copied="लिंक कॉपी हो गया", copy_prompt="यह लिंक कॉपी करें:", close="बंद करें",
         footer="सुर्खियाँ मूल प्रकाशकों से जुड़ी हैं। हर 10 मिनट में अपडेट।", about="इस साइट के बारे में",
         to_dark="डार्क मोड चालू करें", to_light="लाइट मोड चालू करें", dark="डार्क मोड", light="लाइट मोड",
-        also="इन्होंने भी कवर किया: {list}", more_n="{n} और", compare="{n} सुर्खियों की तुलना करें",
+        also="इन्होंने भी कवर किया: {list}", more_n="{n} और", top="आज सबसे ज़्यादा कवर की गई ख़बरें", compare="{n} सुर्खियों की तुलना करें",
         status="{total} में से {shown} ख़बरें · {sources} स्रोत · {time} पर अपडेट", part="{b} में से {a}", hidden="{n} छिपे हुए",
         cmp_meta="{n} समाचार संस्थान · {r} क्षेत्र · सबसे पुरानी पहले", cmp_meta_one="{n} समाचार संस्थान · 1 क्षेत्र · सबसे पुरानी पहले",
         first="सबसे पहले बताया", empty="कोई ख़बर नहीं मिली। कोई और क्षेत्र या शब्द आज़माएँ, या ज़्यादा स्रोत दिखाएँ।",
@@ -320,7 +320,7 @@ T = {
         copy_link="Bağlantıyı kopyala", link_copied="Bağlantı kopyalandı", copy_prompt="Bu bağlantıyı kopyalayın:", close="Kapat",
         footer="Manşetler orijinal yayıncılara bağlanır. Her 10 dakikada güncellenir.", about="Bu site hakkında",
         to_dark="Koyu moda geç", to_light="Açık moda geç", dark="Koyu mod", light="Açık mod",
-        also="Bu haberi verenler: {list}", more_n="{n} kaynak daha", compare="{n} manşeti karşılaştır",
+        also="Bu haberi verenler: {list}", more_n="{n} kaynak daha", top="Bugün en çok haberleştirilenler", compare="{n} manşeti karşılaştır",
         status="{total} haberden {shown} · {sources} kaynak · {time} itibarıyla güncel", part="{a}/{b}", hidden="{n} gizli",
         cmp_meta="{n} haber kuruluşu · {r} bölge · en eskiden yeniye", cmp_meta_one="{n} haber kuruluşu · 1 bölge · en eskiden yeniye",
         first="İlk haber veren", empty="Eşleşen haber yok. Başka bir bölge ya da kelime deneyin veya daha fazla kaynak gösterin.",
@@ -336,7 +336,7 @@ T = {
         copy_link="リンクをコピー", link_copied="コピーしました", copy_prompt="このリンクをコピーしてください：", close="閉じる",
         footer="見出しは元の配信元にリンクしています。10 分ごとに更新。", about="このサイトについて",
         to_dark="ダークモードに切り替え", to_light="ライトモードに切り替え", dark="ダークモード", light="ライトモード",
-        also="ほかに報じた媒体：{list}", more_n="ほか {n} 社", compare="{n} 件の見出しを比較",
+        also="ほかに報じた媒体：{list}", more_n="ほか {n} 社", top="今日最も多く報じられたニュース", compare="{n} 件の見出しを比較",
         status="{total} 件中 {shown} 件 · 媒体 {sources} · {time} 更新", part="{b} 中 {a}", hidden="{n} 件非表示",
         cmp_meta="{n} 媒体 · {r} 地域 · 古い順", cmp_meta_one="{n} 媒体 · 1 地域 · 古い順",
         first="最初に報道", empty="該当するニュースがありません。別の地域やキーワードを試すか、表示する媒体を増やしてください。",
@@ -352,7 +352,7 @@ T = {
         copy_link="Salin tautan", link_copied="Tautan disalin", copy_prompt="Salin tautan ini:", close="Tutup",
         footer="Judul berita mengarah ke penerbit aslinya. Diperbarui setiap 10 menit.", about="Tentang situs ini",
         to_dark="Beralih ke mode gelap", to_light="Beralih ke mode terang", dark="Mode gelap", light="Mode terang",
-        also="Juga diberitakan oleh {list}", more_n="{n} lainnya", compare="Bandingkan {n} judul",
+        also="Juga diberitakan oleh {list}", more_n="{n} lainnya", top="Paling banyak diberitakan hari ini", compare="Bandingkan {n} judul",
         status="{shown} dari {total} berita · {sources} sumber · diperbarui {time}", part="{a} dari {b}", hidden="{n} disembunyikan",
         cmp_meta="{n} redaksi · {r} wilayah · dari yang terlama", cmp_meta_one="{n} redaksi · 1 wilayah · dari yang terlama",
         first="Pertama memberitakan", empty="Tidak ada berita yang cocok. Coba wilayah lain, kata lain, atau tampilkan lebih banyak sumber.",
@@ -368,7 +368,7 @@ T = {
         copy_link="Копирај линк", link_copied="Линкот е копиран", copy_prompt="Копирајте го линкот:", close="Затвори",
         footer="Насловите водат до оригиналните медиуми. Се ажурира на секои 10 минути.", about="За страницата",
         to_dark="Префрли на темен режим", to_light="Префрли на светол режим", dark="Темен режим", light="Светол режим",
-        also="Исто така објавија {list}", more_n="уште {n}", compare="Спореди наслови ({n})",
+        also="Исто така објавија {list}", more_n="уште {n}", top="Најмногу објавувано денес", compare="Спореди наслови ({n})",
         status="{shown} од {total} вести · извори: {sources} · ажурирано во {time}", part="{a} од {b}", hidden="скриени: {n}",
         cmp_meta="Медиуми: {n} · региони: {r} · од најстарите", cmp_meta_one="Медиуми: {n} · региони: 1 · од најстарите",
         first="Прв објави", empty="Нема вести што одговараат. Пробајте друг регион, друг збор или прикажете повеќе извори.",
@@ -831,6 +831,21 @@ __COUNTER__
   .src input { width:18px; height:18px; margin:0; flex:none; accent-color:var(--accent); cursor:pointer; }
   .src .n { margin-inline-start:auto; font:400 13px var(--mono); color:var(--ink-3); font-variant-numeric:tabular-nums; }
 
+  /* Most covered today: the stories the most newsrooms report, in one row (it scrolls sideways when narrow) */
+  .top { margin-top:20px; padding:14px 0 8px; border-top:1px solid var(--ink); border-bottom:1px solid var(--rule); }
+  .top > h2 { margin:0 0 14px; font:700 16px var(--sans); }
+  .top ol { list-style:none; margin:0; padding:0 0 12px; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(200px, 1fr);
+            overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; }
+  .top li { display:flex; flex-direction:column; align-items:flex-start; padding-inline:16px; scroll-snap-align:start;
+            border-inline-start:1px solid var(--rule); }
+  .top li:first-child { padding-inline-start:0; border-inline-start:0; }
+  .top li:last-child { padding-inline-end:0; }
+  .top h3 { margin:0 0 8px; font-size:19px; line-height:1.22; overflow-wrap:anywhere;
+            display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+  .top .kicker b { font-size:13px; }
+  .top .compare-btn { margin:auto 2px 3px; }
+  .top .kicker { margin-bottom:12px; }
+
   /* Lead story */
   .lead { display:grid; grid-template-columns:1.4fr 1fr; gap:32px; padding:24px 0 32px;
           border-bottom:1px solid var(--ink); }
@@ -918,6 +933,8 @@ __COUNTER__
     .cmp-head { flex-direction:column; padding:20px 16px 12px; }
     .cmp-list { padding:0 16px 24px; }
     .cmp-row h3 { font-size:19px; }
+    .top ol { grid-auto-columns:72%; }
+    .top .compare-btn { min-height:44px; }
     .bar { position:static; }
     html { scroll-padding-top:0; }
     .edition { display:none; }
@@ -995,6 +1012,7 @@ __COUNTER__
       <span class="src-actions"><button class="small-btn" id="srcAll" type="button">__T_show_all__</button><button class="small-btn" id="srcNone" type="button">__T_hide_all__</button></span></div>
     <div class="src-groups" id="srcList"></div>
   </div>
+  <section class="top" id="top" aria-labelledby="topTitle" hidden><h2 id="topTitle">__T_top__</h2><ol id="topList"></ol></section>
   <section id="lead"></section>
   <section class="grid" id="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></section>
   <div class="more-wrap"><button class="src-btn more" id="more" type="button" hidden>Show more stories</button></div>
@@ -1258,8 +1276,24 @@ moreBtn.addEventListener("click", () => {
   showMoreButton();
 });
 
+// Most covered today: the 5 stories from the last 24 hours that the most newsrooms report.
+// Only on the full front page, and only when at least 3 stories are shared by 2 or more newsrooms.
+function drawTop(words) {
+  const dayAgo = Date.now()/1000 - 86400;
+  const newest = a => Math.max(a.time || 0, ...a.others.map(m => m.time || 0));
+  const top = region !== "All" || words ? [] : news.map(story => pick(story, ""))
+    .filter(a => a && a.others.length && newest(a) > dayAgo)
+    .sort((a, b) => b.others.length - a.others.length || newest(b) - newest(a)).slice(0, 5);
+  document.getElementById("top").hidden = top.length < 3;
+  document.getElementById("topList").innerHTML = top.map(a =>
+    '<li><a href="' + esc(a.link) + '" target="_blank" rel="noopener"><h3>' + esc(a.title) + '</h3></a>' +
+    '<div class="kicker"><b>' + esc(a.source) + '</b> · ' + ago(a.time) + '</div>' +
+    '<button class="compare-btn" type="button" data-key="' + esc(a.key) + '">' + esc(fmt(T.compare, { n: a.others.length + 1 })) + '</button></li>').join("");
+}
+
 function draw() {
   const words = search.trim().toLowerCase();
+  drawTop(words);
   const shown = news.map(story => pick(story, words)).filter(Boolean);
   // The big top story needs a sharp picture, so skip sites known to send small ones.
   const leadIdx = shown.findIndex(a => a.image && !/mercopress|japantimes|guim/.test(a.image));
