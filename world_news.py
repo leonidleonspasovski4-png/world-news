@@ -3,6 +3,8 @@
 # Then open http://localhost:8000 in your browser.
 # Uses only built-in Python (nothing to install).
 
+import gzip
+import hashlib
 import json
 import os
 import secrets
@@ -11,6 +13,7 @@ import re
 import time
 import threading
 import html
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -58,6 +61,12 @@ SITE = os.environ.get("SITE_URL", "https://world-news-l7tf.onrender.com").rstrip
 # Visitor counter: the GoatCounter account name (https://<name>.goatcounter.com). Empty means no counter.
 # GoatCounter counts page views without cookies and without following people around.
 GOATCOUNTER = os.environ.get("GOATCOUNTER", "worldnews-news")
+# Story pages: stories that several newsrooms report are kept, so shared links work after the story leaves the news feeds.
+# The free server forgets everything when it restarts, so a GitHub job (.github/workflows/save-stories.yml)
+# saves them to the "story-archive" branch, and the site reads them back from there when it starts.
+ARCHIVE_URL = os.environ.get("ARCHIVE_URL", "https://raw.githubusercontent.com/leonidleonspasovski4-png/world-news/story-archive/stories.json")
+KEEP_DAYS = 90       # how long a story page stays
+KEEP_STORIES = 10000  # and how many at most, so the memory can't fill up
 # --- Languages: each one has its own newsrooms that really write in that language ---
 # code: (name in that language, text direction, newsrooms as (name, region, feed address))
 LANGUAGES = {
@@ -661,6 +670,166 @@ def group_stories(articles):
     return stories
 
 
+# --- The archive: every story that two or more newsrooms reported gets its own lasting page ---
+# One archived story: {"id", "lang", "start", "changed", "main", "image", "versions": [one per newsroom, oldest first]}
+ARCHIVE = {}      # story id -> archived story
+STORY_OF = {}     # key of any headline's link -> the id of the story it belongs to
+archive_read = {"done": False}  # True once the saved stories have been read back
+VERSION_KEYS = ("title", "link", "summary", "time", "source", "region")
+
+
+def link_key(code, link):
+    """A short, stable code for one headline. A story's id is the key of its first headline."""
+    return hashlib.sha256(f"{code} {link}".encode()).hexdigest()[:10]
+
+
+def keep_story(story):
+    ARCHIVE[story["id"]] = story
+    for v in story["versions"]:
+        STORY_OF.setdefault(link_key(story["lang"], v["link"]), story["id"])
+
+
+def add_versions(story, versions):
+    """Add newsrooms that aren't in the story yet, and take over corrected headlines. True if anything changed."""
+    have, changed = {v["source"]: v for v in story["versions"]}, False
+    for v in versions:
+        v = {k: v[k] for k in VERSION_KEYS}
+        old = have.get(v["source"])
+        if old is None:
+            if v["time"] and story["start"] and abs(v["time"] - story["start"]) > 3 * 86400:
+                continue  # days later it's a new chapter, not the same story
+            story["versions"] = story["versions"] + [v]
+            have[v["source"]] = v
+            changed = True
+        elif old["link"] == v["link"] and (old["title"], old["summary"]) != (v["title"], v["summary"]):
+            old.update(title=v["title"], summary=v["summary"])
+            changed = True
+    if changed:
+        story["versions"] = sorted(story["versions"], key=lambda v: v["time"] or float("inf"))
+    return changed
+
+
+def remember(code, stories):
+    """Keep every story that several newsrooms report, and give it the id of its page."""
+    taken = set()
+    for s in stories:
+        if not s["also"]:
+            continue
+        group = [s] + s["also"]
+        known = [STORY_OF[k] for k in (link_key(code, v["link"]) for v in group) if STORY_OF.get(k) in ARCHIVE]
+        free = [i for i in known if i not in taken]
+        if free:
+            story = ARCHIVE[max(free, key=free.count)]
+            changed = add_versions(story, group)
+            if not story["image"] and s["image"]:
+                story.update(image=s["image"], main=s["link"])
+                changed = True
+            if changed:
+                story["changed"] = int(time.time())
+        else:
+            new = [v for v in group if link_key(code, v["link"]) not in STORY_OF]
+            if not new:  # all its headlines already belong to another story's page
+                s["id"] = known[0]
+                continue
+            first = min(new, key=lambda v: v["time"] or float("inf"))
+            story = {"id": link_key(code, first["link"]), "lang": code, "start": first["time"] or int(time.time()),
+                     "changed": int(time.time()), "main": s["link"], "image": s["image"], "versions": []}
+            add_versions(story, group)
+        for v in group:
+            STORY_OF.setdefault(link_key(code, v["link"]), story["id"])
+        keep_story(story)
+        taken.add(story["id"])
+        s["id"] = story["id"]
+
+
+def good_story(s):
+    """Saved stories are checked before use, like everything else that comes from outside."""
+    try:
+        return (re.fullmatch(r"[0-9a-f]{10}", s["id"]) and s["lang"] in LANGUAGES and len(s["versions"]) >= 2
+                and isinstance(s["start"], (int, float)) and isinstance(s["changed"], (int, float))
+                and isinstance(s["main"], str) and isinstance(s["image"], str)
+                and all(isinstance(v["time"], (int, float)) and v["region"] in REGION_KEYS and WEB_ADDRESS.match(v["link"])
+                        and all(isinstance(v[k], str) for k in ("title", "summary", "source")) for v in s["versions"]))
+    except (KeyError, TypeError):
+        return False
+
+
+def merge_archive(saved):
+    for s in saved:
+        if not good_story(s):
+            continue
+        mine = ARCHIVE.get(s["id"])
+        if mine:
+            add_versions(mine, s["versions"])
+            mine["changed"] = max(mine["changed"], s["changed"])
+        else:
+            keep_story(s)
+
+
+def tidy_archive():
+    """Drop stories older than KEEP_DAYS, and the oldest ones if there are too many."""
+    newest = sorted(list(ARCHIVE.values()), key=lambda s: s["start"], reverse=True)
+    limit = time.time() - KEEP_DAYS * 86400
+    gone = {s["id"] for i, s in enumerate(newest) if s["start"] < limit or i >= KEEP_STORIES}
+    for i in gone:
+        ARCHIVE.pop(i, None)
+    if gone:
+        for k in [k for k, i in list(STORY_OF.items()) if i in gone]:
+            STORY_OF.pop(k, None)
+
+
+def archive_json(days):
+    """The stories that changed in the last few days, one per line."""
+    since = time.time() - days * 86400
+    lines = [json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in sorted(list(ARCHIVE.values()), key=lambda s: s["id"])
+             if s["changed"] >= since]
+    return ("[" + ",\n".join(lines) + "]").encode()
+
+
+def download_archive(url, timeout=12):
+    request = urllib.request.Request(url, headers={"User-Agent": "WorldNews", "Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = response.read(100_000_000)
+    if data[:2] == bytes([31, 139]):  # packed with gzip
+        data = gzip.decompress(data)
+    saved = json.loads(data)
+    if not isinstance(saved, list):
+        raise ValueError("not a list of stories")
+    return saved
+
+
+def read_archive():
+    """When the site starts: read the saved stories from GitHub, plus the newest ones from the copy that is still running."""
+    if archive_read["done"]:
+        return
+    try:
+        merge_archive(download_archive(ARCHIVE_URL))
+        archive_read["done"] = True
+    except urllib.error.HTTPError as e:
+        archive_read["done"] = e.code == 404  # nothing has been saved yet
+        print("Saved stories:", e)
+    except Exception as e:
+        print("Could not read the saved stories, will try again:", e)
+    try:
+        merge_archive(download_archive(SITE + "/api/archive"))
+    except Exception as e:
+        print("No running copy to read stories from:", e)
+    print("Story pages:", len(ARCHIVE))
+
+
+def save_archive(path):
+    """Used by the GitHub job: add the site's newest stories to the saved file. It only adds, so a restart can't wipe it."""
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            merge_archive(json.load(f))
+    before = len(ARCHIVE)
+    merge_archive(download_archive(SITE + "/api/archive", timeout=90))
+    tidy_archive()
+    with open(path, "wb") as f:
+        f.write(archive_json(KEEP_DAYS * 2))
+    print(f"Saved {len(ARCHIVE)} stories (there were {before})")
+
+
 FONTS_URL = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..900&family=Schibsted+Grotesk:wght@400..800&family=IBM+Plex+Mono:wght@400;500&display=swap"
 
 
@@ -712,7 +881,8 @@ def refresh_news():
         return
     try:
         print("Loading news from", len(ALL_FEEDS), "sources in", len(LANGUAGES), "languages...")
-        with ThreadPoolExecutor(max_workers=24) as pool:
+        with ThreadPoolExecutor(max_workers=25) as pool:
+            pool.submit(read_archive)  # only does something the first time
             results = list(pool.map(lambda item: fetch_feed(item[1]), ALL_FEEDS))
         by_lang = {code: [] for code in LANGUAGES}
         for (code, _), feed_articles in zip(ALL_FEEDS, results):
@@ -722,6 +892,8 @@ def refresh_news():
         for code, articles in by_lang.items():
             articles.sort(key=lambda a: a["time"], reverse=True)
             stories = group_stories(articles)
+            remember(code, stories)
+            story_heads[code] = story_head(code)
             data = json.dumps(stories, ensure_ascii=False, separators=(",", ":"))
             # The page carries the first stories inside it, so they show at once; it fetches the rest right after.
             # Shared stories further down come along too, for "Most covered today".
@@ -734,6 +906,7 @@ def refresh_news():
             nonce = secrets.token_urlsafe(16)  # only scripts carrying this code may run on the page
             page = fill(PAGE, code, lang_path(code), nonce=nonce).replace("__NEWS_DATA__", first.replace("<", "\\u003c"))
             langs[code] = {"articles": stories, "json": data.encode(), "page": page.encode(), "nonce": nonce}
+        tidy_archive()
         cache.update(langs=langs, articles=langs["en"]["articles"], time=time.time())
     finally:
         refresh_lock.release()
@@ -936,7 +1109,8 @@ __FONTS__
   .cmp-row h3 { margin:6px 0 0; font:500 22px/1.25 var(--serif); }
   .cmp-row a:hover h3 { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:4px; }
   .cmp-row p { margin:8px 0 0; color:var(--ink-2); font-size:15px; line-height:1.5; }
-  .first { margin-inline-start:8px; padding:2px 8px; border-radius:6px; background:var(--accent); color:#fff;
+  .kicker time { white-space:nowrap; }
+  .first { display:inline-block; white-space:nowrap; margin-inline-start:8px; padding:2px 8px; border-radius:6px; background:var(--accent); color:#fff;
     font:700 11px var(--sans); letter-spacing:.04em; text-transform:uppercase; }
   .is-dark .first { color:#131312; }  /* dark text reads better on the brighter dark-mode red */
   .more-wrap { display:flex; justify-content:center; padding:0 0 64px; }
@@ -957,6 +1131,22 @@ __FONTS__
   .about .others h3, .about .regions h3 { font:700 14px var(--sans); margin:0 0 4px; }
   .about .others ul, .about .regions ul { list-style:none; padding:0; margin:0; }
   .about .others li, .about .regions li { margin:4px 0; }
+  .story-page { max-width:760px; margin:0 auto; padding:40px 0 64px; }
+  .story-page h1 { text-align:start; font-weight:700; font-size:clamp(32px, 5vw, 52px); line-height:1.06; letter-spacing:-0.025em;
+    word-spacing:normal; margin:0 0 16px; text-wrap:balance; overflow-wrap:anywhere; }
+  .story-page .what { margin:0 0 12px; font:700 16px var(--sans); }
+  .story-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 16px; margin-bottom:24px; }
+  .story-bar .cmp-meta { margin:0; }
+  .story-page figure { margin:0 0 8px; }
+  .story-page figure .pic { margin:0 0 8px; }
+  .story-page figcaption { font:400 12px var(--mono); color:var(--ink-3); }
+  .story-page .cmp-list { padding:0; border-top:1px solid var(--ink); }
+  .story-page .cmp-row h2 { margin:6px 0 0; font:500 24px/1.22 var(--serif); letter-spacing:-0.01em; overflow-wrap:anywhere; }
+  .more-stories { margin-top:24px; padding-top:20px; border-top:1px solid var(--ink); }
+  .more-stories > h2 { margin:0 0 4px; font:700 16px var(--sans); }
+  .more-stories ol { list-style:none; margin:0 0 24px; padding:0; }
+  .more-stories li { padding:14px 0; border-bottom:1px solid var(--rule); }
+  .more-stories h3 { margin:0 0 4px; font-size:19px; line-height:1.25; }
   .empty { grid-column:1/-1; text-align:center; color:var(--ink-2); padding:64px 0; }
   .skel { height:220px; margin:24px 0; background:var(--chip); }
   .fade { animation:in 400ms var(--ease) both; }
@@ -1181,7 +1371,8 @@ function alsoLine(a) {
 
 // --- Compare: every newsroom's headline for one story, side by side ---
 const cmp = document.getElementById("compare");
-function storyId(link) {  // a short, stable id for share links
+const HOME = LANG === "en" ? "/" : "/" + LANG + "/";
+function storyId(link) {  // the id in older share links (/#compare-abc12); new ones go to the story's own page
   let h = 5381;
   for (let i = 0; i < link.length; i++) h = (h * 33 + link.charCodeAt(i)) % 2147483647;
   return h.toString(36);
@@ -1201,8 +1392,9 @@ function openCompare(story, opener) {
       (m.summary ? '<p>' + esc(m.summary) + '</p>' : '') +
     '</li>').join("");
   document.getElementById("cmpCopy").textContent = T.copy_link;
-  cmp.dataset.id = storyId(story.link);
-  history.replaceState(null, "", "#compare-" + cmp.dataset.id);
+  // The address becomes the story's own page, so copying it from the address bar works too.
+  cmp.dataset.url = HOME + (story.id ? "story/" + story.id : "#compare-" + storyId(story.link));
+  history.replaceState(null, "", cmp.dataset.url);
   cmp.opener = opener || null;
   if (!cmp.open) cmp.showModal();
   cmp.scrollTop = 0;
@@ -1215,11 +1407,11 @@ document.addEventListener("click", e => {
 document.getElementById("cmpClose").addEventListener("click", () => cmp.close());
 cmp.addEventListener("click", e => { if (e.target === cmp) cmp.close(); });  // a click outside the box closes it
 cmp.addEventListener("close", () => {
-  history.replaceState(null, "", location.pathname + location.search);
+  history.replaceState(null, "", HOME);
   if (cmp.opener && document.contains(cmp.opener)) cmp.opener.focus();
 });
 document.getElementById("cmpCopy").addEventListener("click", async e => {
-  const url = location.origin + location.pathname + "#compare-" + cmp.dataset.id;
+  const url = location.origin + cmp.dataset.url;
   try { await navigator.clipboard.writeText(url); e.target.textContent = T.link_copied; }
   catch (err) { prompt(T.copy_prompt, url); }
 });
@@ -1692,6 +1884,129 @@ for _code in LANGUAGES:
     ABOUT[about_path(_code)] = ABOUT[about_path(_code) + "/"] = about_page(_code)
 
 
+# --- Story pages: /story/<id> (or /es/story/<id>...) shows how every newsroom reported one story ---
+STORY_NONCE = secrets.token_urlsafe(16)
+STORY_PATH = re.compile(r"/(?:([a-z]{2})/)?story/([0-9a-f]{10})/?")
+story_heads = {}  # language -> the top part of its story pages, renewed with the news
+STORY_SCRIPT = """
+const root = document.documentElement, W = __WORDS__;
+const dark = root.dataset.theme ? root.dataset.theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+root.classList.toggle("is-dark", dark);
+// Dates in the reader's own time zone and the page's language.
+const known = Intl.DateTimeFormat.supportedLocalesOf([root.lang]).length > 0;
+document.querySelectorAll("time").forEach(t => {
+  const d = new Date(t.dateTime), two = n => String(n).padStart(2, "0");
+  t.textContent = known || !W.months
+    ? d.toLocaleString(root.lang, { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" })
+    : d.getDate() + " " + W.months.split("|")[d.getMonth()] + " " + d.getFullYear() + ", " + two(d.getHours()) + ":" + two(d.getMinutes());
+});
+document.getElementById("copy").addEventListener("click", async e => {
+  const url = document.querySelector("link[rel=canonical]").href;
+  try { await navigator.clipboard.writeText(url); e.target.textContent = W.link_copied; }
+  catch (err) { prompt(W.copy_prompt, url); }
+});
+// A picture that no longer loads, or is too small to look sharp, is taken away.
+const img = document.querySelector("figure img");
+if (img) {
+  const check = () => { if (img.naturalWidth < 300) img.closest("figure").remove(); };
+  if (img.complete) check(); else { img.addEventListener("load", check); img.addEventListener("error", check); }
+}
+"""
+
+
+def story_path(story):
+    return f'{lang_path(story["lang"])}story/{story["id"]}'
+
+
+def story_head(code):
+    """The top of a story page in one language. The __S_...__ spots are filled in for each story."""
+    head = PAGE[:PAGE.index("</head>")]
+    for old, new in [("__ALTERNATES__\n", "__S_robots__"), ("__T_title__", "__S_title__"), ("__T_description__", "__S_about__"),
+                     ("__T_tagline__", "__S_about__"), ("__CANON__", "__S_url__"), ('content="website"', 'content="article"'),
+                     ("__SITE__/og.png", "__S_image__"),
+                     ('<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n', "")]:
+        assert old in head, old
+        head = head.replace(old, new)
+    return fill(head, code, "", nonce=STORY_NONCE)
+
+
+def story_title(story):
+    main = [v for v in story["versions"] if v["link"] == story["main"]]
+    return (main or story["versions"])[0]
+
+
+def story_page(story):
+    code, versions, e = story["lang"], story["versions"], html.escape
+    t, main = T[code], story_title(story)
+    picture = story["image"] if story["image"].startswith("https://") else ""
+    names = ", ".join(v["source"] for v in versions)
+    spots = {
+        "title": main["title"],
+        "about": short(f'{t["cmp_title"]}: {names}', 200),
+        "url": SITE + story_path(story),
+        "image": picture or SITE + "/og.png",
+    }
+    head = re.sub(r"__S_([a-z]+)__", lambda m: '<meta name="robots" content="noindex">\n' * (len(versions) < 3)
+                  if m.group(1) == "robots" else e(spots[m.group(1)]), story_heads[code])
+    regions = len({v["region"] for v in versions})
+    meta = t["cmp_meta_one" if regions == 1 else "cmp_meta"].replace("{n}", str(len(versions))).replace("{r}", str(regions))
+
+    def when(v):
+        if not v["time"]:
+            return ""
+        moment = time.gmtime(v["time"])
+        return f' · <time datetime="{time.strftime("%Y-%m-%dT%H:%M:%SZ", moment)}">{time.strftime("%Y-%m-%d %H:%M", moment)} UTC</time>'
+
+    rows = "".join(
+        f'<li class="cmp-row"><div class="kicker"><b>{e(v["source"])}</b> · {e(t["regions"][v["region"]])}{when(v)}'
+        + (f'<span class="first">{e(t["first"])}</span>' if i == 0 and v["time"] else "")
+        + f'</div><a href="{e(v["link"])}" target="_blank" rel="noopener"><h2>{e(v["title"])}</h2></a>'
+        + (f'<p>{e(v["summary"])}</p>' if v["summary"] else "") + "</li>"
+        for i, v in enumerate(versions))
+    figure = (f'<figure><div class="pic"><img src="{e(picture)}" alt="" width="760" height="428" referrerpolicy="no-referrer"></div>'
+              f'<figcaption>{e(main["source"])}</figcaption></figure>') if picture else ""
+    # Other big stories of the last 24 hours, so there's somewhere to go next.
+    since = time.time() - 86400
+    others = sorted((s for s in list(ARCHIVE.values()) if s["lang"] == code and s["id"] != story["id"] and s["start"] > since),
+                    key=lambda s: (-len(s["versions"]), -s["start"]))[:5]
+    more = "".join(f'<li><a href="{story_path(s)}"><h3>{e(story_title(s)["title"])}</h3></a><div class="kicker">'
+                   f'{e(t["compare"].replace("{n}", str(len(s["versions"]))))}</div></li>' for s in others)
+    more = f'<section class="more-stories"><h2>{e(t["top"])}</h2><ol>{more}</ol></section>' if others else ""
+    home = lang_path(code)
+    latest, back = (e(ABOUT_T[code][ABOUT_KEYS.index(k)]) for k in ("latest", "back"))
+    script_words = json.dumps({k: t.get(k, "") for k in ("link_copied", "copy_prompt", "months")}, ensure_ascii=False)
+    return f"""{head}</head>
+<body>
+<header class="wrap about-top"><a class="name" href="{home}">World News</a><a href="{home}">{latest}</a></header>
+<main class="wrap"><article class="story-page">
+  <p class="what">{e(t["cmp_title"])}</p>
+  <h1>{e(main["title"])}</h1>
+  <div class="story-bar"><div class="cmp-meta">{e(meta)}</div><button class="src-btn" id="copy" type="button">{e(t["copy_link"])}</button></div>
+  {figure}
+  <ol class="cmp-list">{rows}</ol>
+  {more}
+  <a class="src-btn" href="{home}">{back}</a>
+</article></main>
+<footer><div class="wrap foot">{e(t["footer"])}<a href="{about_path(code)}">{e(t["about"])}</a></div></footer>
+<script nonce="{STORY_NONCE}">{STORY_SCRIPT.replace("__WORDS__", script_words.replace("<", chr(92) + "u003c"))}</script>
+</body></html>""".encode()
+
+
+def find_story(path):
+    """The archived story for an address, or None."""
+    m = STORY_PATH.fullmatch(path)
+    # Usually the id itself; otherwise the id of another headline that now belongs to a story.
+    story = (ARCHIVE.get(m.group(2)) or ARCHIVE.get(STORY_OF.get(m.group(2)))) if m else None
+    return story if story and story["lang"] == (m.group(1) or "en") else None
+
+
+def sitemap():
+    """The fixed pages, plus the stories that at least 3 newsrooms reported."""
+    big = sorted((s for s in list(ARCHIVE.values()) if len(s["versions"]) >= 3), key=lambda s: -s["start"])[:5000]
+    lines = "".join(f'  <url><loc>{SITE}{story_path(s)}</loc><lastmod>{time.strftime("%Y-%m-%d", time.gmtime(s["changed"]))}</lastmod></url>\n' for s in big)
+    return FILES["/sitemap.xml"][0].replace(b"</urlset>", lines.encode() + b"</urlset>")
+
+
 def health():
     """For uptime monitors: 200 when the news is fresh and most feeds work, 503 when something is wrong."""
     get_news()
@@ -1709,6 +2024,8 @@ def health():
         "feeds_ok": len(ALL_FEEDS) - len(failed),
         "feeds_failing": failed,
         "news_age_minutes": round(age, 1),
+        "story_pages": len(ARCHIVE),
+        "saved_stories_read": archive_read["done"],
     }
     return (503 if problems else 200), json.dumps(report, indent=1).encode()
 
@@ -1763,7 +2080,10 @@ class Handler(BaseHTTPRequestHandler):
         path = path.split("#")[0]
         status, cache_for = 200, 60
         policy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"  # for everything that isn't a page
-        if path in FILES:
+        if path == "/sitemap.xml":
+            get_news()
+            body, content_type, cache_for = sitemap(), "application/xml", 3600
+        elif path in FILES:
             body, content_type = FILES[path]
             cache_for = 86400  # icons and pictures rarely change: browsers may keep them for a day
         elif path == "/api/news":
@@ -1778,6 +2098,16 @@ class Handler(BaseHTTPRequestHandler):
             get_news()
             body = json.dumps(dict(sorted(feed_status.items())), indent=1).encode()
             content_type = "application/json"
+        elif path == "/api/archive":  # the newest story pages, for the GitHub job that saves them
+            body, content_type = archive_json(3), "application/json"
+        elif STORY_PATH.fullmatch(path):
+            get_news()
+            story = find_story(path)
+            content_type = "text/html; charset=utf-8"
+            if story:
+                body, policy = story_page(story), page_policy(STORY_NONCE)
+            else:  # if the saved stories couldn't be read yet, it may still turn up: 503 means "try again later"
+                status, body, cache_for = (404 if archive_read["done"] else 503), NOT_FOUND, 0
         elif path in ABOUT:
             body, content_type, cache_for = ABOUT[path], "text/html; charset=utf-8", 3600
             policy = page_policy(ABOUT_NONCE)
@@ -1802,7 +2132,9 @@ class Handler(BaseHTTPRequestHandler):
         pass  # keep the terminal quiet
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1:2] == ["save"]:
+    save_archive(sys.argv[2])  # python world_news.py save stories.json (the GitHub job runs this)
+elif __name__ == "__main__":
     # Online hosts (like Render) tell us which port to use with PORT.
     # On your own PC it falls back to 8000.
     port = int(os.environ.get("PORT", 8000))

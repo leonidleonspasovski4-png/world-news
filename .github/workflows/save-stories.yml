@@ -1,0 +1,36 @@
+# Saves the site's story pages to the "story-archive" branch, so they survive when the free server restarts.
+name: Save stories
+on:
+  schedule:
+    - cron: "23 */2 * * *"  # every 2 hours
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: save-stories
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the newest stories to the saved file
+        run: |
+          mkdir saved
+          found=0
+          git ls-remote --exit-code origin refs/heads/story-archive || found=$?
+          if [ "$found" = 0 ]; then
+            git fetch --depth 1 origin refs/heads/story-archive
+            git show FETCH_HEAD:stories.json > saved/stories.json
+          elif [ "$found" != 2 ]; then
+            exit 1  # 2 means "nothing saved yet"; anything else is a real problem, so don't overwrite
+          fi
+          python3 world_news.py save saved/stories.json
+      - name: Save it (always one single commit, so the repository stays small)
+        run: |
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          blob="$(git hash-object -w saved/stories.json)"
+          tree="$(printf '100644 blob %s\tstories.json\n' "$blob" | git mktree)"
+          commit="$(git commit-tree "$tree" -m 'Saved story pages')"
+          git push --force origin "$commit:refs/heads/story-archive"

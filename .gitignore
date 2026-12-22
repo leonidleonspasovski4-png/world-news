@@ -6,3 +6,6 @@
 !render.yaml
 !static/
 !static/*
+!.github/
+!.github/workflows/
+!.github/workflows/save-stories.yml
