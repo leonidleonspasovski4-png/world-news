@@ -1601,6 +1601,8 @@ FILES = {
     "/apple-touch-icon.png": static_file("apple-touch-icon.png", "image/png"),
     "/icon-512.png": static_file("icon-512.png", "image/png"),
     "/og.png": static_file("og.png", "image/png"),
+    # Proves to Google Search Console that the site is ours. Keep it, or Google stops showing the reports.
+    "/googlea29c420e36802d51.html": (b"google-site-verification: googlea29c420e36802d51.html", "text/html; charset=utf-8"),
     "/robots.txt": (f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n".encode(), "text/plain; charset=utf-8"),
     "/sitemap.xml": (f'''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
